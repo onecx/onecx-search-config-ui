@@ -1,44 +1,32 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
-import { ReactiveFormsModule } from '@angular/forms'
 import { TranslateService } from '@ngx-translate/core'
-import { TranslateTestingModule } from 'ngx-translate-testing'
-
-import { CheckboxModule } from 'primeng/checkbox'
-import { InputTextModule } from 'primeng/inputtext'
 
 import { DialogState } from '@onecx/angular-accelerator'
 
 import { CreateOrEditSearchConfigDialogComponent } from './create-or-edit-search-config-dialog.component'
+import { provideTranslateTestingService } from '@onecx/angular-testing'
 
 describe('CreateOrEditSearchConfigDialogComponent', () => {
   let component: CreateOrEditSearchConfigDialogComponent
   let fixture: ComponentFixture<CreateOrEditSearchConfigDialogComponent>
-  let translateService: TranslateService
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [],
       imports: [
-        CheckboxModule,
-        CreateOrEditSearchConfigDialogComponent,
-        TranslateTestingModule.withTranslations({
-          en: require('./src/assets/i18n/en.json'),
-          de: require('./src/assets/i18n/de.json')
-        }).withDefaultLanguage('en'),
-        ReactiveFormsModule,
-        InputTextModule
+        CreateOrEditSearchConfigDialogComponent
       ],
-      providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+      providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideTranslateTestingService({
+        de: require('src/assets/i18n/de.json'),
+        en: require('src/assets/i18n/en.json')
+      })]
     }).compileComponents()
 
+    const translate = TestBed.inject(TranslateService)
+    translate.setFallbackLang('en')
     fixture = TestBed.createComponent(CreateOrEditSearchConfigDialogComponent)
     component = fixture.componentInstance
-
-    translateService = TestBed.inject(TranslateService)
-    translateService.setDefaultLang('en')
-    translateService.use('en')
 
     fixture.detectChanges()
   })

@@ -128,8 +128,6 @@ export class OneCXColumnGroupSelectionComponent
   @Input() defaultGroupKey = ''
   @Input() placeholderKey = ''
 
-  readonly vm$ = this.searchConfigStore.columnSelectionVm$.pipe(debounceTime(50))
-
   dataRevertSub: Subscription | undefined
   selectedGroupKeySub: Subscription | undefined
 
@@ -152,6 +150,8 @@ export class OneCXColumnGroupSelectionComponent
   private readonly searchConfigStore = inject(SearchConfigStore)
   private readonly portalDialogService = inject(PortalDialogService)
   private readonly portalMessageService = inject(PortalMessageService)
+
+  readonly vm$ = this.searchConfigStore.columnSelectionVm$.pipe(debounceTime(50))
 
   constructor() {
     this.translateService.use(this.userService.lang$.getValue())

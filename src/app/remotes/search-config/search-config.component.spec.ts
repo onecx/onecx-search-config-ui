@@ -2,26 +2,25 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { provideHttpClient } from '@angular/common/http'
-import { TranslateTestingModule } from 'ngx-translate-testing'
-import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
+import { TranslateService } from '@ngx-translate/core'
 import { DialogService } from 'primeng/dynamicdialog'
+import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
 
 import { PortalDialogService } from '@onecx/angular-accelerator'
-import { PortalMessageService } from '@onecx/angular-integration-interface'
-import { AppStateService } from '@onecx/angular-integration-interface'
+import { AppStateService, PortalMessageService } from '@onecx/angular-integration-interface'
 import { FakeTopic } from '@onecx/angular-integration-interface/mocks'
+import { provideTranslateTestingService } from '@onecx/angular-testing'
 import { REMOTE_COMPONENT_CONFIG, RemoteComponentConfig } from '@onecx/angular-utils'
 
 import {
   SEARCH_CONFIG_STORE_NAME,
   SEARCH_CONFIG_TOPIC,
   SearchConfigMessage,
-  SearchConfigStore,
-  SearchConfigTopic
+  SearchConfigStore
 } from 'src/app/shared/search-config.store'
 import { CreateOrEditSearchConfigDialogComponent } from 'src/app/shared/components/create-or-edit-search-config-dialog/create-or-edit-search-config-dialog.component'
 import { Configuration, SearchConfigAPIService } from 'src/app/shared/generated'
-import { advancedViewMode, basicViewMode } from 'src/app/shared/constants'
+import { advancedViewMode, basicViewMode, searchConfigStoreName } from 'src/app/shared/constants'
 import { OneCXSearchConfigComponent } from './search-config.component'
 
 const createSpyObj = (baseName: string, methodNames: Array<string>): { [key: string]: any } => {
@@ -92,17 +91,14 @@ describe('OneCXSearchConfigComponent', () => {
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.configureTestingModule({
       declarations: [],
-      imports: [
-        OneCXSearchConfigComponent,
-        NoopAnimationsModule,
-        TranslateTestingModule.withTranslations({
-          en: require('./src/assets/i18n/en.json'),
-          de: require('./src/assets/i18n/de.json')
-        }).withDefaultLanguage('en')
-      ],
+      imports: [OneCXSearchConfigComponent, NoopAnimationsModule],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideTranslateTestingService({
+          de: require('src/assets/i18n/de.json'),
+          en: require('src/assets/i18n/en.json')
+        }),
         {
           provide: REMOTE_COMPONENT_CONFIG,
           useValue: baseUrlSubject
@@ -113,7 +109,7 @@ describe('OneCXSearchConfigComponent', () => {
         },
         {
           provide: SEARCH_CONFIG_STORE_NAME,
-          useValue: 'store'
+          useValue: searchConfigStoreName
         },
         {
           provide: SEARCH_CONFIG_TOPIC,
@@ -135,6 +131,13 @@ describe('OneCXSearchConfigComponent', () => {
       ]
     }).compileComponents()
 
+    const translate = TestBed.inject(TranslateService)
+    translate.setFallbackLang('en')
+
+    const appState = TestBed.inject(AppStateService)
+    jest.spyOn(appState.currentMfe$, 'asObservable').mockReturnValue(
+      of({ appId: 'appId', productName: 'product' } as any)
+    )
     baseUrlSubject.next('base_url_mock')
     ;(portalDialogSpy.openDialog as jest.Mock).mockReset()
     ;(searchConfigServiceSpy.createSearchConfig as jest.Mock).mockReset()
@@ -201,57 +204,37 @@ describe('OneCXSearchConfigComponent', () => {
     })
 
     it('should load search configs when page, baseUrl and mfe info are available', fakeAsync(() => {
-      const configs = [
-        {
-          name: 'config-1',
-          values: {},
-          columns: []
-        },
-        {
-          name: 'config-2',
-          values: {},
-          columns: []
-        }
-      ]
+      const configs = [{ name: 'config-1', values: {}, columns: [] }]
 
       const getSearchConfigInfosSpy = jest
         .spyOn(searchConfigServiceSpy, 'getSearchConfigInfos')
-        .mockReturnValue(of({ configs: configs } as any))
+        .mockReturnValue(of({ configs } as any))
 
-      const localStore = new SearchConfigStore('store', new SearchConfigTopic())
-      const localBaseUrl = new ReplaySubject<RemoteComponentConfig>(1)
-      localBaseUrl.next({
-        baseUrl: 'base_url'
-      } as any)
-      localStore.setPageName('page-name')
-
-      const appStateService = {
-        currentMfe$: {
-          asObservable: () => of({ appId: 'appId', productName: 'product' } as any)
-        }
-      } as any
-
-      const localComponent = new OneCXSearchConfigComponent(
-        localBaseUrl,
-        { lang$: of('en') } as any,
-        { use: jest.fn() } as any,
-        searchConfigServiceSpy,
-        portalDialogSpy,
-        portalMessageSpy,
-        appStateService,
-        localStore
+      const appState = TestBed.inject(AppStateService)
+      jest.spyOn(appState.currentMfe$, 'asObservable').mockReturnValue(
+        of({ appId: 'appId', productName: 'product' } as any)
       )
 
-      tick(100)
+      component.ocxRemoteComponentConfig = {
+        appId: 'appId',
+        productName: 'product',
+        permissions: [],
+        baseUrl: 'base_url'
+      }
+      component.pageName = 'page-name'
+      fixture.detectChanges()
+
+      tick(500)
 
       expect(getSearchConfigInfosSpy).toHaveBeenCalledWith({
         appId: 'appId',
         page: 'page-name',
         productName: 'product'
       })
-      expect(localComponent).toBeTruthy()
     }))
+  })
 
+  describe('setup states', () => {
     it('should expose create action and overlay text states', () => {
       component.ocxInitRemoteComponent({
         appId: 'appId',

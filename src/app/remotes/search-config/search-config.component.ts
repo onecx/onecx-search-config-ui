@@ -99,8 +99,6 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
 
   @Input() searchConfigSelected: EventEmitter<SearchConfigData | undefined> = new EventEmitter()
 
-  readonly vm$ = this.searchConfigStore.searchConfigVm$.pipe(debounceTime(50))
-
   dataRevertSub: Subscription | undefined
   currentConfigSub: Subscription | undefined
 
@@ -126,6 +124,8 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
   private readonly portalMessageService = inject(PortalMessageService)
   private readonly appStateService = inject(AppStateService)
   private readonly searchConfigStore = inject(SearchConfigStore)
+
+  readonly vm$ = this.searchConfigStore.searchConfigVm$.pipe(debounceTime(50))
 
   constructor() {
     this.userService.lang$.subscribe((lang) => {

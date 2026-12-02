@@ -2,14 +2,14 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { provideHttpClient } from '@angular/common/http'
-import { TranslateTestingModule } from 'ngx-translate-testing'
-import { BehaviorSubject, ReplaySubject, Subject, firstValueFrom, of, throwError } from 'rxjs'
+import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
 import { DialogService } from 'primeng/dynamicdialog'
 
-import { REMOTE_COMPONENT_CONFIG, RemoteComponentConfig } from '@onecx/angular-utils'
 import { FakeTopic } from '@onecx/angular-integration-interface/mocks'
 import { PortalDialogService } from '@onecx/angular-accelerator'
 import { PortalMessageService } from '@onecx/angular-integration-interface'
+import { provideTranslateTestingService } from '@onecx/angular-testing'
+import { REMOTE_COMPONENT_CONFIG, RemoteComponentConfig } from '@onecx/angular-utils'
 
 import {
   SEARCH_CONFIG_STORE_NAME,
@@ -21,6 +21,7 @@ import { advancedViewMode, basicViewMode } from 'src/app/shared/constants'
 import { CreateOrEditSearchConfigDialogComponent } from 'src/app/shared/components/create-or-edit-search-config-dialog/create-or-edit-search-config-dialog.component'
 import { Configuration, SearchConfigAPIService } from 'src/app/shared/generated'
 import { OneCXColumnGroupSelectionComponent } from './column-group-selection.component'
+import { TranslateService } from '@ngx-translate/core'
 
 const createSpyObj = (baseName: string, methodNames: Array<string>): { [key: string]: any } => {
   const obj: any = {}
@@ -88,19 +89,18 @@ describe('OneCXColumnGroupSelectionComponent', () => {
   beforeEach(() => {
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.configureTestingModule({
-      declarations: [],
       imports: [
         OneCXColumnGroupSelectionComponent,
-        NoopAnimationsModule,
-        TranslateTestingModule.withTranslations({
-          en: require('./src/assets/i18n/en.json'),
-          de: require('./src/assets/i18n/de.json')
-        }).withDefaultLanguage('en')
+        NoopAnimationsModule
       ],
       providers: [
         DialogService,
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideTranslateTestingService({
+          de: require('src/assets/i18n/de.json'),
+          en: require('src/assets/i18n/en.json')
+        }),
         {
           provide: REMOTE_COMPONENT_CONFIG,
           useValue: baseUrlSubject
@@ -132,6 +132,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
       ]
     })
 
+    const translate = TestBed.inject(TranslateService)
+    translate.setFallbackLang('en')
     baseUrlSubject.next('base_url_mock')
     ;(portalDialogSpy.openDialog as jest.Mock).mockReset()
     ;(searchConfigServiceSpy.createSearchConfig as jest.Mock).mockReset()
@@ -882,37 +884,18 @@ describe('OneCXColumnGroupSelectionComponent', () => {
 
   describe('on selectedGroupKey change', () => {
     it('should emit if config with columns was set', fakeAsync(() => {
-      const selectedGroupKey$ = new Subject<string>()
-      const vm$ = new BehaviorSubject<any>({
-        searchConfigsWithColumns: [onlyColumnsConfig],
-        customGroupKey: 'custom',
-        nonSearchConfigGroupKeys: [],
+      const fakeComponent = TestBed.runInInjectionContext(() => new OneCXColumnGroupSelectionComponent())
+      const store = (fakeComponent as any).searchConfigStore
+      fakeComponent.columns = onlyColumnsConfig.columns.map((id) => ({ id })) as any
+      store.patchState({
+        searchConfigs: [onlyColumnsConfig],
+        searchConfigComponentActive: true,
+        currentSearchConfig: onlyColumnsConfig,
         selectedGroupKey: onlyColumnsConfig.name
       })
-      const fakeStore = {
-        dataToRevert$: of(undefined),
-        selectedGroupKey$,
-        columnSelectionVm$: vm$,
-        setSelectedGroupKey: jest.fn(),
-        setCustomGroupKey: jest.fn(),
-        updateDisplayedColumnsIds: jest.fn(),
-        updateLayout: jest.fn(),
-        setNonSearchConfigGroupKeys: jest.fn()
-      } as any
-
-      const fakeComponent = new OneCXColumnGroupSelectionComponent(
-        new ReplaySubject<RemoteComponentConfig>(1),
-        { lang$: new BehaviorSubject('en') } as any,
-        { use: jest.fn() } as any,
-        { configuration: new Configuration({ basePath: '' }) } as any,
-        fakeStore,
-        { openDialog: jest.fn() } as any,
-        { info: jest.fn(), error: jest.fn() } as any
-      )
-      fakeComponent.columns = onlyColumnsConfig.columns.map((id) => ({ id })) as any
       const emitterSpy = jest.spyOn(fakeComponent.groupSelectionChanged, 'emit')
 
-      selectedGroupKey$.next(onlyColumnsConfig.name)
+      fakeComponent.selectedGroupKey = onlyColumnsConfig.name
       tick(60)
 
       expect(emitterSpy).toHaveBeenCalledWith({
@@ -922,112 +905,46 @@ describe('OneCXColumnGroupSelectionComponent', () => {
     }))
 
     it('should emit if no search config group key was set', fakeAsync(() => {
-      const selectedGroupKey$ = new Subject<string>()
-      const vm$ = new BehaviorSubject<any>({
-        searchConfigsWithColumns: [],
-        customGroupKey: 'custom',
-        nonSearchConfigGroupKeys: ['def', 'full'],
+      const fakeComponent = TestBed.runInInjectionContext(() => new OneCXColumnGroupSelectionComponent())
+      const store = (fakeComponent as any).searchConfigStore
+      fakeComponent.columns = [
+        { id: 'my-col', predefinedGroupKeys: ['def', 'full'] } as any,
+        { id: 'second-col', predefinedGroupKeys: ['full'] } as any
+      ]
+      store.patchState({
+        nonSearchConfigGroupKeys: ['full'],
         selectedGroupKey: 'full'
       })
-      const fakeStore = {
-        dataToRevert$: of(undefined),
-        selectedGroupKey$,
-        columnSelectionVm$: vm$,
-        setSelectedGroupKey: jest.fn(),
-        setCustomGroupKey: jest.fn(),
-        updateDisplayedColumnsIds: jest.fn(),
-        updateLayout: jest.fn(),
-        setNonSearchConfigGroupKeys: jest.fn()
-      } as any
-
-      const fakeComponent = new OneCXColumnGroupSelectionComponent(
-        new ReplaySubject<RemoteComponentConfig>(1),
-        { lang$: new BehaviorSubject('en') } as any,
-        { use: jest.fn() } as any,
-        { configuration: new Configuration({ basePath: '' }) } as any,
-        fakeStore,
-        { openDialog: jest.fn() } as any,
-        { info: jest.fn(), error: jest.fn() } as any
-      )
-      fakeComponent.columns = [
-        {
-          id: 'my-col',
-          predefinedGroupKeys: ['def', 'full']
-        } as any,
-        {
-          id: 'second-col',
-          predefinedGroupKeys: ['full']
-        } as any
-      ]
       const emitterSpy = jest.spyOn(fakeComponent.groupSelectionChanged, 'emit')
 
-      selectedGroupKey$.next('full')
+      fakeComponent.selectedGroupKey = 'full'
       tick(60)
 
       expect(emitterSpy).toHaveBeenCalledWith({
         activeColumns: [
-          {
-            id: 'my-col',
-            predefinedGroupKeys: ['def', 'full']
-          } as any,
-          {
-            id: 'second-col',
-            predefinedGroupKeys: ['full']
-          } as any
+          { id: 'my-col', predefinedGroupKeys: ['def', 'full'] } as any,
+          { id: 'second-col', predefinedGroupKeys: ['full'] } as any
         ],
         groupKey: 'full'
       })
     }))
 
     it('should ignore selectedGroupKey when it matches custom group or is not a config/predefined group', fakeAsync(() => {
-      const selectedGroupKey$ = new Subject<string>()
-      const vm$ = new BehaviorSubject<any>({
-        searchConfigsWithColumns: [],
-        customGroupKey: 'custom',
-        nonSearchConfigGroupKeys: ['default'],
-        selectedGroupKey: 'custom'
-      })
-      const fakeStore = {
-        dataToRevert$: of(undefined),
-        selectedGroupKey$,
-        columnSelectionVm$: vm$,
-        setSelectedGroupKey: jest.fn(),
-        setCustomGroupKey: jest.fn(),
-        updateDisplayedColumnsIds: jest.fn(),
-        updateLayout: jest.fn(),
-        setNonSearchConfigGroupKeys: jest.fn()
-      } as any
-
-      const fakeComponent = new OneCXColumnGroupSelectionComponent(
-        new ReplaySubject<RemoteComponentConfig>(1),
-        { lang$: new BehaviorSubject('en') } as any,
-        { use: jest.fn() } as any,
-        { configuration: new Configuration({ basePath: '' }) } as any,
-        fakeStore,
-        { openDialog: jest.fn() } as any,
-        { info: jest.fn(), error: jest.fn() } as any
-      )
+      const fakeComponent = TestBed.runInInjectionContext(() => new OneCXColumnGroupSelectionComponent())
+      const store = (fakeComponent as any).searchConfigStore
       fakeComponent.columns = [{ id: 'col-1' } as any, { id: 'col-2' } as any]
-
+      store.patchState({
+        searchConfigs: [],
+        customGroupKey: 'custom',
+        nonSearchConfigGroupKeys: ['default']
+      })
       const emitterSpy = jest.spyOn(fakeComponent.groupSelectionChanged, 'emit')
 
-      vm$.next({
-        searchConfigsWithColumns: [],
-        customGroupKey: 'custom',
-        nonSearchConfigGroupKeys: ['default'],
-        selectedGroupKey: 'custom'
-      })
-      selectedGroupKey$.next('custom')
+      fakeComponent.selectedGroupKey = 'custom'
       tick(60)
       expect(emitterSpy).not.toHaveBeenCalled()
 
-      vm$.next({
-        searchConfigsWithColumns: [],
-        customGroupKey: 'custom',
-        nonSearchConfigGroupKeys: ['default'],
-        selectedGroupKey: 'default'
-      })
-      selectedGroupKey$.next('default')
+      fakeComponent.selectedGroupKey = 'default'
       tick(60)
       expect(emitterSpy).toHaveBeenCalledWith({
         activeColumns: [],

@@ -6,6 +6,12 @@ const options = globalObj.ngJest?.testEnvironmentOptions || {}
 
 setupZoneTestEnv(options as any)
 
+// Prevent jsdom postMessage timeouts from firing after a test environment is destroyed.
+Object.defineProperty(globalThis.window, 'postMessage', {
+  configurable: true,
+  value: jest.fn()
+})
+
 if (globalObj.ngJest) {
   delete globalObj.ngJest
 }

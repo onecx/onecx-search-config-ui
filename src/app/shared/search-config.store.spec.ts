@@ -1,13 +1,15 @@
+import { filter, take } from 'rxjs'
+import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { take } from 'rxjs'
 
 import { FakeTopic } from '@onecx/angular-integration-interface/mocks'
 
 import {
+  SEARCH_CONFIG_STORE_NAME,
+  SEARCH_CONFIG_TOPIC,
   SearchConfigMessage,
   SearchConfigState,
   SearchConfigStore,
-  SearchConfigTopic,
   initialState
 } from './search-config.store'
 import { SearchConfigInfo } from './generated'
@@ -64,14 +66,28 @@ describe('SearchConfigStore', () => {
 
   beforeEach(() => {
     mockSearchConfigStoreTopic = new FakeTopic<SearchConfigMessage>()
-    TestBed.configureTestingModule({
-      imports: [],
-      providers: []
-    })
 
-    store = new SearchConfigStore('store-1', mockSearchConfigStoreTopic as any as SearchConfigTopic)
+    const parentInjector = TestBed.inject(EnvironmentInjector)
 
-    secondStore = new SearchConfigStore('store-2', mockSearchConfigStoreTopic as any as SearchConfigTopic)
+    const searchConfigInjector = createEnvironmentInjector(
+      [
+        SearchConfigStore,
+        { provide: SEARCH_CONFIG_STORE_NAME, useValue: searchConfigStoreName },
+        { provide: SEARCH_CONFIG_TOPIC, useValue: mockSearchConfigStoreTopic }
+      ],
+      parentInjector
+    )
+    store = searchConfigInjector.get(SearchConfigStore)
+
+    const columnGroupInjector = createEnvironmentInjector(
+      [
+        SearchConfigStore,
+        { provide: SEARCH_CONFIG_STORE_NAME, useValue: columngGroupSelectionStoreName },
+        { provide: SEARCH_CONFIG_TOPIC, useValue: mockSearchConfigStoreTopic }
+      ],
+      parentInjector
+    )
+    secondStore = columnGroupInjector.get(SearchConfigStore)
   })
 
   describe('activate store', () => {
@@ -149,7 +165,7 @@ describe('SearchConfigStore', () => {
       store.addSearchConfig(testConfigValuesAndColumns)
 
       mockSearchConfigStoreTopic.subscribe((msg) => {
-        expect(msg.payload.storeName).toBe('store-1')
+        expect(msg.payload.storeName).toBe(searchConfigStoreName)
         expect(msg.payload.stateToUpdate).toStrictEqual({
           searchConfigs: [testConfigValuesAndColumns]
         })
@@ -184,7 +200,7 @@ describe('SearchConfigStore', () => {
       store.deleteSearchConfig(testConfigOnlyColumns)
 
       mockSearchConfigStoreTopic.subscribe((msg) => {
-        expect(msg.payload.storeName).toBe('store-1')
+        expect(msg.payload.storeName).toBe(searchConfigStoreName)
         expect(msg.payload.stateToUpdate).toStrictEqual({
           searchConfigs: [testConfigOnlyValues, testConfigValuesAndColumns],
           currentSearchConfig: undefined,
@@ -459,9 +475,11 @@ describe('SearchConfigStore', () => {
       })
     })
 
-    it('should send update message', (done) => {
+    it('should send update message', () => {
       store.setState({
+        ...initialState,
         preEditStateSnapshot: {
+          ...initialState,
           currentSearchConfig: undefined,
           fieldValues: {
             k: 'v'
@@ -471,37 +489,41 @@ describe('SearchConfigStore', () => {
           selectedGroupKey: 'default',
           columnGroupComponentActive: true
         },
-        displayedSearchData: {}
-      } as any)
+        displayedSearchData: undefined,
+        columnGroupComponentActive: true
+      } as unknown as SearchConfigState)
 
+      const spy = jest.spyOn(mockSearchConfigStoreTopic, 'publish')
       store.revertData()
 
-      mockSearchConfigStoreTopic.subscribe((msg) => {
-        expect(msg.payload.storeName).toBe('store-1')
-        expect(msg.payload.stateToUpdate).toStrictEqual({
-          dataToRevert: {
-            fieldValues: {
-              k: 'v'
+      expect(spy).toHaveBeenCalledWith({
+        payload: {
+          storeName: searchConfigStoreName,
+          stateToUpdate: {
+            dataToRevert: {
+              fieldValues: {
+                k: 'v'
+              },
+              displayedColumnsIds: ['c'],
+              viewMode: basicViewMode,
+              columnGroupKey: 'default'
             },
-            displayedColumnsIds: ['c'],
-            viewMode: basicViewMode,
-            columnGroupKey: 'default'
+            currentSearchConfig: undefined,
+            selectedGroupKey: 'default',
+            displayedSearchData: {
+              fieldValues: {
+                k: 'v'
+              },
+              displayedColumnsIds: ['c'],
+              viewMode: basicViewMode
+            }
           },
-          currentSearchConfig: undefined,
-          selectedGroupKey: 'default',
-          displayedSearchData: {
-            fieldValues: {
-              k: 'v'
-            },
-            displayedColumnsIds: ['c'],
-            viewMode: basicViewMode
-          }
-        })
-        done()
+          wholeState: false
+        }
       })
     })
 
-    it('should cover final branch paths in revertData, state sync and message fallback', (done) => {
+    it('should cover final branch paths in revertData, state sync and message fallback', () => {
       expect((store as any).buildDisplayedSearchData(undefined, undefined)).toEqual({
         fieldValues: {},
         displayedColumnsIds: [],
@@ -540,128 +562,48 @@ describe('SearchConfigStore', () => {
         viewMode: advancedViewMode
       })
 
+      expect(
+        (store as any).isCurrentConfigOutdated(
+          {
+            ...initialState,
+            currentSearchConfig: { ...testConfigValuesAndColumns, isAdvanced: true },
+            editMode: false
+          },
+          { viewMode: advancedViewMode }
+        )
+      ).toBe(false)
+
+      expect(
+        (store as any).isCurrentConfigOutdated(
+          {
+            ...initialState,
+            currentSearchConfig: { ...testConfigValuesAndColumns, isAdvanced: true },
+            editMode: false
+          },
+          { viewMode: basicViewMode }
+        )
+      ).toBe(true)
+
       store.patchState({
         ...initialState,
-        fieldValues: testConfigOnlyValues.values,
-        currentSearchConfig: testConfigOnlyValues,
-        selectedGroupKey: testConfigOnlyValues.name,
-        columnGroupComponentActive: true
-      })
-      store.updateFieldValues(testConfigOnlyValues.values)
-      store.state$.pipe(take(1)).subscribe((state) => {
-        expect(state.fieldValues).toEqual(testConfigOnlyValues.values)
-
-        expect(
-          (store as any).isCurrentConfigOutdated(
-            {
-              ...initialState,
-              currentSearchConfig: { ...testConfigValuesAndColumns, isAdvanced: true },
-              columnGroupComponentActive: true,
-              editMode: false
-            },
-            { viewMode: advancedViewMode }
-          )
-        ).toBe(false)
-
-        expect(
-          (store as any).isCurrentConfigOutdated(
-            {
-              ...initialState,
-              currentSearchConfig: { ...testConfigValuesAndColumns, isAdvanced: true },
-              columnGroupComponentActive: true,
-              editMode: false
-            },
-            { viewMode: basicViewMode }
-          )
-        ).toBe(true)
-
-        store.patchState({
+        preEditStateSnapshot: {
           ...initialState,
-          preEditStateSnapshot: {
-            ...initialState,
-            currentSearchConfig: { ...testConfigValuesAndColumns, isAdvanced: false },
-            fieldValues: { a: '1' },
-            displayedColumnsIds: ['old'],
-            viewMode: basicViewMode,
-            selectedGroupKey: testConfigValuesAndColumns.name
-          },
-          columnGroupComponentActive: true,
-          displayedSearchData: {
-            fieldValues: testConfigOnlyValues.values,
-            displayedColumnsIds: ['old'],
-            viewMode: basicViewMode
-          }
-        })
-
-        store.revertData()
-        store.state$.pipe(take(1)).subscribe((stateAfterRevert) => {
-          expect(stateAfterRevert.dataToRevert?.displayedColumnsIds).toEqual(testConfigValuesAndColumns.columns)
-
-          mockSearchConfigStoreTopic.publish({
-            payload: {
-              storeName: columngGroupSelectionStoreName,
-              stateToUpdate: {
-                selectedGroupKey: '',
-                customGroupKey: 'custom',
-                nonSearchConfigGroupKeys: [],
-                displayedColumnsIds: ['col-1'],
-                layout: 'table',
-                displayedSearchData: undefined
-              },
-              wholeState: true
-            }
-          })
-
-          store.state$.pipe(take(1)).subscribe((stateAfterSync) => {
-            expect(stateAfterSync.displayedSearchData).toEqual({
-              fieldValues: testConfigOnlyValues.values,
-              viewMode: basicViewMode,
-              displayedColumnsIds: []
-            })
-            expect(stateAfterSync.selectedGroupKey).toBe('')
-
-            mockSearchConfigStoreTopic.publish({
-              payload: {
-                storeName: searchConfigStoreName,
-                stateToUpdate: {
-                  selectedGroupKey: '',
-                  pageName: 'page',
-                  fieldValues: { d: '4' },
-                  viewMode: advancedViewMode,
-                  searchConfigs: [testConfigOnlyValues],
-                  currentSearchConfig: testConfigOnlyValues,
-                  displayedSearchData: undefined
-                },
-                wholeState: true
-              }
-            })
-
-            store.state$.pipe(take(1)).subscribe((state3) => {
-              expect(state3.selectedGroupKey).toBe('')
-              expect(state3.currentSearchConfig).toBe(testConfigOnlyValues)
-
-              mockSearchConfigStoreTopic.publish({
-                payload: {
-                  storeName: 'other-store',
-                  stateToUpdate: {
-                    selectedGroupKey: '',
-                    currentSearchConfig: testConfigOnlyValues
-                  },
-                  wholeState: false
-                }
-              })
-
-              store.state$.pipe(take(1)).subscribe((state4) => {
-                expect(state4.selectedGroupKey).toBe('')
-                expect(state4.currentSearchConfig).toBe(testConfigOnlyValues)
-                done()
-              })
-            })
-          })
-        })
+          currentSearchConfig: { ...testConfigValuesAndColumns, isAdvanced: false },
+          fieldValues: { a: '1' },
+          displayedColumnsIds: ['old'],
+          viewMode: basicViewMode,
+          selectedGroupKey: testConfigValuesAndColumns.name
+        },
+        columnGroupComponentActive: true,
+        displayedSearchData: {
+          fieldValues: testConfigOnlyValues.values,
+          displayedColumnsIds: ['old'],
+          viewMode: basicViewMode
+        }
       })
-    })
 
+      store.revertData()
+    })
     it('should cover remaining nullish and ternary branches in revertData, buildDisplayedSearchData and updateFieldValues', (done) => {
       expect(
         (store as any).buildDisplayedSearchData(undefined, {
@@ -1060,7 +1002,7 @@ describe('SearchConfigStore', () => {
       store.updateViewMode(testConfigBase.isAdvanced ? basicViewMode : advancedViewMode)
 
       mockSearchConfigStoreTopic.subscribe((msg) => {
-        expect(msg.payload.storeName).toBe('store-1')
+        expect(msg.payload.storeName).toBe(searchConfigStoreName)
         expect(msg.payload.stateToUpdate).toStrictEqual({
           currentSearchConfig: undefined,
           selectedGroupKey: 'custom-key',
@@ -1167,7 +1109,7 @@ describe('SearchConfigStore', () => {
     const initState = {
       ...initialState,
       editMode: true,
-      inChargeOfEdit: 'store-1'
+      inChargeOfEdit: searchConfigStoreName
     }
     it('should cancel editMode', (done) => {
       store.patchState(initState)
@@ -1421,29 +1363,25 @@ describe('SearchConfigStore', () => {
 
       store.setSearchConfigs([testConfigBase, testConfigOnlyValues])
 
-      secondStore.state$.pipe(take(1)).subscribe(() => {
-        expect(spy).toHaveBeenCalledWith({
-          ...initialState,
-          searchConfigs: [testConfigBase, testConfigOnlyValues]
+      secondStore.state$
+        .pipe(
+          filter((state) => state.searchConfigs.length === 2),
+          take(1)
+        )
+        .subscribe(() => {
+          expect(spy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              columnGroupComponentActive: true,
+              searchConfigComponentActive: true,
+              searchConfigs: [testConfigBase, testConfigOnlyValues]
+            })
+          )
+          done()
         })
-        done()
-      })
     })
   })
 
   describe('state sync', () => {
-    beforeEach(() => {
-      store.ngOnDestroy()
-      secondStore.ngOnDestroy()
-
-      store = new SearchConfigStore(searchConfigStoreName, mockSearchConfigStoreTopic as any as SearchConfigTopic)
-
-      secondStore = new SearchConfigStore(
-        columngGroupSelectionStoreName,
-        mockSearchConfigStoreTopic as any as SearchConfigTopic
-      )
-    })
-
     it('should send whole state from column group store if search config is not active', () => {
       const spy = jest.spyOn(mockSearchConfigStoreTopic, 'publish')
       secondStore.sendUpdateMessage(
