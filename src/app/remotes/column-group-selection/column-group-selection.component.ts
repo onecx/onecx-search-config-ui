@@ -1,7 +1,10 @@
 import { AsyncPipe, Location } from '@angular/common'
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  ElementRef,
   EventEmitter,
   Inject,
   Input,
@@ -43,7 +46,13 @@ import {
   ColumnSelectionViewModel,
   SearchConfigStore
 } from 'src/app/shared/search-config.store'
-import { COLUMN_GROUP_SAVE_AS_BUTTON_ID, SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS } from 'src/app/shared/constants'
+import {
+  COLUMN_GROUP_PANEL_STYLE_CLASS,
+  COLUMN_GROUP_SAVE_AS_BUTTON_ID,
+  SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS,
+  SEARCH_CONFIG_PANEL_STYLE_CLASS
+} from 'src/app/shared/constants'
+import { createOverlayContainer, removeOverlayContainer } from 'src/app/shared/overlay-container'
 import { confirmAndDeleteSearchConfig } from 'src/app/shared/search-config-delete'
 import { loadSearchConfigInfos, saveSearchConfig } from 'src/app/shared/search-config-create'
 import { hasColumns, hasValues } from 'src/app/shared/search-config.utils'
@@ -68,7 +77,7 @@ import { hasColumns, hasValues } from 'src/app/shared/search-config.utils'
   ]
 })
 export class OneCXColumnGroupSelectionComponent
-  implements ocxRemoteComponent, ocxRemoteWebcomponent, OnInit, OnDestroy
+  implements ocxRemoteComponent, ocxRemoteWebcomponent, OnInit, OnDestroy, AfterViewInit
 {
   @Input() set selectedGroupKey(selectedGroupKey: string | undefined) {
     if (selectedGroupKey === undefined) return
@@ -143,12 +152,27 @@ export class OneCXColumnGroupSelectionComponent
   saveAsIcon = PrimeIcons.SAVE
   deleteIcon = PrimeIcons.TRASH
   saveAsButtonId = COLUMN_GROUP_SAVE_AS_BUTTON_ID
+  // The grouped config select's panel style hooks (bound as `[panelStyleClass]`): the shared panel class
+  // (width, rows, row name, modified marker) plus the column-only class that roots the "Predefined" /
+  // "Saved" group-header rule — both reached through the container's copied `data-style-id` (see
+  // `src/styles.scss`).
+  panelStyleClass = `${SEARCH_CONFIG_PANEL_STYLE_CLASS} ${COLUMN_GROUP_PANEL_STYLE_CLASS}`
+
+  /**
+   * The body-level container the grouped config select panel is appended to (see the template's
+   * `[appendTo]`), so the panel is no longer clipped by the (clipping) element that wraps the
+   * remote. Created in `ngAfterViewInit` (once the remote's own element is in the DOM and its
+   * ancestor chain is walkable for the scope id) and removed in `ngOnDestroy`.
+   */
+  panelContainer: HTMLElement | undefined
 
   permissions: string[] = []
 
   constructor(
     @Inject(REMOTE_COMPONENT_CONFIG)
     private readonly baseUrl: ReplaySubject<RemoteComponentConfig>,
+    private readonly el: ElementRef<HTMLElement>,
+    private readonly changeDetectorRef: ChangeDetectorRef,
     private readonly userService: UserService,
     private readonly translateService: TranslateService,
     private readonly searchConfigService: SearchConfigAPIService,
@@ -183,8 +207,27 @@ export class OneCXColumnGroupSelectionComponent
       })
   }
 
+  ngAfterViewInit(): void {
+    // The panel is appended to a body-level container this remote owns (not the clipping element that
+    // wraps the remote), so it can no longer be cut off by the page. The container copies the remote's
+    // nearest ancestor `data-style-id` (omitting the attribute when none exists — the shell-unscoped
+    // fallback) and carries the no-portal-layout-styles marker, so the panel is styled through the same
+    // shell scope as the remote's own dialogs (see the shared top-level `.sc-search-config-panel` rule).
+    // The host element is in the DOM here, so its ancestor chain is walkable for the scope id.
+    this.panelContainer = createOverlayContainer(this.el.nativeElement)
+    // The `[appendTo]` is a signal input on PrimeNG's `Select`, which re-evaluates independently of
+    // this OnPush host's own view — mark it dirty so the container is wired up on the next pass.
+    this.changeDetectorRef.markForCheck()
+  }
+
   ngOnDestroy(): void {
     this.selectedGroupKeySub?.unsubscribe()
+    // The body-level panel container is not part of this remote's view, so Angular does not remove it;
+    // detach it here so destroying the remote leaves no orphan element behind.
+    if (this.panelContainer) {
+      removeOverlayContainer(this.panelContainer)
+      this.panelContainer = undefined
+    }
   }
 
   ngOnInit() {

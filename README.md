@@ -82,8 +82,11 @@ remotes' custom styles (the search header and the column-group selector).
 be a PrimeNG design token (a `--p-*` variable) or one of the `--onecx-search-config-*` variables defined
 in the `:root` block in `src/styles.scss`. Hard-coded colors or sizes are not allowed. Custom styles
 are scoped to the remote's host element (`ocx-search-config-component` / `ocx-column-group-selection-component`)
-or to stable `styleClass` / `panelStyleClass` hooks and fixed button ids — never `::ng-deep`, never
-unscoped global selectors. Remotes inherit the host theme and set no theme of their own.
+or to stable `styleClass` / `panelStyleClass` hooks and fixed button ids — never `::ng-deep`, no bare
+element or `*` selectors. The one exception is the config-select option list: it no longer renders
+inside the remote (see the overlay-container paragraph below) and so its panel rules are top-level
+class rules reached through the panel container's copied `data-style-id`, the same way the portaled
+dialog rules are reached. Remotes inherit the host theme and set no theme of their own.
 
 All remote-owned custom styles live in `src/styles.scss`, including the layout of the portaled
 dialogs. Component stylesheets are not used: the shell rewrites the `--p-*` tokens to the remote's
@@ -94,11 +97,22 @@ nothing.
 `@scope([data-style-id=…]) to ([data-style-isolation])`, and the remote's host element *is* that scope
 root. A selector without `:scope` is implicitly a descendant of the scope root, so a plain
 `ocx-search-config-component .x` never matches. Host-rooted rules therefore use
-`ocx-search-config-component:is(:scope, *) .x` (in `styles.scss` via the `$sc-hosts` /
-`$sc-column-host` variables), which matches the host as the scope root inside the shell and keeps the
-plain descendant meaning when the remote runs standalone. The dialogs are portaled into a wrapper that
-is its own scope root, so their rules are rooted at `app-ocx-create-or-edit-search-config-dialog` and at
-fixed button ids.
+`ocx-search-config-component:is(:scope, *) .x` (in `styles.scss` via the `$sc-hosts` variable), which
+matches the host as the scope root inside the shell and keeps the plain descendant meaning when the
+remote runs standalone. The dialogs are portaled into a wrapper that is its own scope root, so their
+rules are rooted at `app-ocx-create-or-edit-search-config-dialog` and at fixed button ids.
+
+**The option-list panel renders in a body-level container.** The config select's option list is
+appended to a body-level container the remote owns (PrimeNG `appendTo`) rather than to the select
+itself, so the page header can no longer clip it. That container (`createOverlayContainer` in
+`src/app/shared/overlay-container.ts`) is created in the remote's `ngAfterViewInit` and removed on
+destroy, and is styled through the shell scope the same way the dialogs are: it copies the
+`data-style-id` of the remote's nearest ancestor that carries one (omitting the attribute when none
+does — the standalone fallback) and carries the no-portal-layout-styles marker that marks it a
+shell-style scope root. Because the panel now lives outside the host element, its rules are top-level
+class rules — `.sc-search-config-panel` (both remotes: width, rows, row name, delete, modified marker)
+and `.sc-search-config-column-panel` (column selector only: the "Predefined" / "Saved" group headers) —
+reached through the container's copied `data-style-id`, not through a host-rooted selector.
 
 ### `--onecx-search-config-*` variables
 

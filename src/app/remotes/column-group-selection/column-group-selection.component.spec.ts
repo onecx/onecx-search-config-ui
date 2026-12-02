@@ -6,6 +6,7 @@ import {
   Component,
   EnvironmentProviders,
   Injector,
+  Input,
   NgZone,
   Provider,
   runInInjectionContext,
@@ -20,7 +21,12 @@ import { Tooltip } from 'primeng/tooltip'
 import { TranslateService } from '@ngx-translate/core'
 
 import { FakeTopic, getLocation } from '@onecx/accelerator'
-import { REMOTE_COMPONENT_CONFIG, RemoteComponentConfig } from '@onecx/angular-utils'
+import {
+  REMOTE_COMPONENT_CONFIG,
+  RemoteComponentConfig,
+  dataNoPortalLayoutStylesAttribute,
+  dataStyleIdAttribute
+} from '@onecx/angular-utils'
 import { PortalDialogService } from '@onecx/angular-accelerator'
 import { AppStateService } from '@onecx/angular-integration-interface'
 import { PortalMessageService } from '@onecx/angular-integration-interface'
@@ -46,10 +52,12 @@ import {
 import {
   advancedViewMode,
   basicViewMode,
+  COLUMN_GROUP_PANEL_STYLE_CLASS,
   COLUMN_GROUP_SAVE_AS_BUTTON_ID,
   SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS,
   SEARCH_CONFIG_DIALOG_CANCEL_BUTTON_ID,
-  SEARCH_CONFIG_DIALOG_WIDTH
+  SEARCH_CONFIG_DIALOG_WIDTH,
+  SEARCH_CONFIG_PANEL_STYLE_CLASS
 } from 'src/app/shared/constants'
 import { CreateOrEditSearchConfigDialogComponent } from 'src/app/shared/components/create-or-edit-search-config-dialog/create-or-edit-search-config-dialog.component'
 import {
@@ -119,6 +127,29 @@ const visibleTextOf = (element: Element) => {
   const clone = element.cloneNode(true) as HTMLElement
   clone.querySelectorAll('.p-hidden-accessible').forEach((hidden) => hidden.remove())
   return clone.textContent?.trim() ?? ''
+}
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+// The `p-select` panel's relocation into its `appendTo` container is deferred by PrimeNG's motion
+// (`p-motion` `onBeforeEnter`, two `requestAnimationFrame` frames after the open click) and is not
+// flushed by `whenStable()`. Placement assertions must settle for that move. `waitFor` polls until the
+// condition holds or the budget is exhausted; it yields one macrotask per poll so the deferred frames
+// can fire in between.
+const waitFor = async (
+  condition: () => boolean | Promise<boolean>,
+  { timeout = 2000, interval = 16 }: { timeout?: number; interval?: number } = {}
+): Promise<void> => {
+  const deadline = Date.now() + timeout
+  for (;;) {
+    if (await condition()) {
+      return
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(`waitFor: condition not met within ${timeout}ms`)
+    }
+    await delay(interval)
+  }
 }
 
 // The Save As helper receives the saved configs as a live store selector (not a snapshot), so the
@@ -413,6 +444,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             new ReplaySubject<RemoteComponentConfig>(1),
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             { configuration: new Configuration({ basePath: '' }) } as any,
@@ -464,6 +497,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             new ReplaySubject<RemoteComponentConfig>(1),
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             { configuration: new Configuration({ basePath: '' }) } as any,
@@ -533,6 +568,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             new ReplaySubject<RemoteComponentConfig>(1),
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             { configuration: new Configuration({ basePath: '' }) } as any,
@@ -600,6 +637,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             new ReplaySubject<RemoteComponentConfig>(1),
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             { configuration: new Configuration({ basePath: '' }) } as any,
@@ -1568,6 +1607,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             localBaseUrl,
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             searchConfigServiceSpy,
@@ -1624,6 +1665,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             localBaseUrl,
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             searchConfigServiceSpy,
@@ -1682,6 +1725,8 @@ describe('OneCXColumnGroupSelectionComponent', () => {
         () =>
           new OneCXColumnGroupSelectionComponent(
             localBaseUrl,
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: new BehaviorSubject('en') } as any,
             { use: jest.fn(), stream: () => of({}) } as any,
             searchConfigServiceSpy,
@@ -1705,12 +1750,25 @@ describe('OneCXColumnGroupSelectionComponent', () => {
   })
 })
 
+// The host fixture is wrapped in an element carrying the remote's style scope id, mirroring the
+// shell (the shell sets `data-style-id` on the element that wraps each remote). The remote copies
+// that id onto the body-level panel container it owns, so the panel is styled through the same
+// `@scope([data-style-id=…])` as the remote's own dialogs.
+const HOST_WRAPPER_STYLE_ID = 'host-style-scope'
+
 @Component({
   standalone: true,
   imports: [OneCXColumnGroupSelectionComponent],
-  template: '<app-ocx-column-group-selection></app-ocx-column-group-selection>'
+  template: `<div [attr.${dataStyleIdAttribute}]="styleId">
+    <app-ocx-column-group-selection></app-ocx-column-group-selection>
+  </div>`
 })
-class HostComponent {}
+class HostComponent {
+  // `string | null`: a `null` id removes the `data-style-id` attribute (the shell-unscoped fallback)
+  // the container tests exercise.
+  @Input({ required: false })
+  styleId: string | null = HOST_WRAPPER_STYLE_ID
+}
 
 describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
   let hostFixture: ComponentFixture<HostComponent>
@@ -1744,15 +1802,17 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
   // debounce has fired and no further state change is pending), then a final `detectChanges()` and
   // `whenStable()` follow. Waiting on the emitted value — not a fixed sleep — is what removes the
   // wall-clock race between the old `delay(80)` and `debounceTime(50)`.
-  const settle = async () => {
+  const settle = async (fixture: ComponentFixture<HostComponent> = hostFixture) => {
     const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const component = fixture.debugElement.query(By.directive(OneCXColumnGroupSelectionComponent))!
+      .componentInstance as OneCXColumnGroupSelectionComponent
     let last: any
-    const sub = childComponent.vm$.subscribe((vm) => (last = vm))
+    const sub = component.vm$.subscribe((vm) => (last = vm))
     try {
       let previous: any
       let settled = false
       for (let i = 0; i < 100 && !settled; i++) {
-        hostFixture.detectChanges()
+        fixture.detectChanges()
         await realSleep(10)
         if (last !== undefined && last === previous) {
           settled = true
@@ -1760,20 +1820,29 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
           previous = last
         }
       }
-      hostFixture.detectChanges()
-      await hostFixture.whenStable()
+      fixture.detectChanges()
+      await fixture.whenStable()
     } finally {
       sub.unsubscribe()
     }
   }
 
-  const patchConfigs = async (configs: any[], predefinedGroupKeys: string[] = []) => {
-    childComponent.columns = predefinedGroupKeys.length > 0 ? [{ id: 'col', predefinedGroupKeys } as any] : ([] as any)
+  // The change detection that settles the store's debounced view model (`vm$`) runs on the remote's own
+  // fixture, so it takes the fixture as a parameter. The shared `hostFixture` is the default, so every
+  // existing call site is unchanged; the fallback container test passes its own fresh fixture.
+  const patchConfigs = async (
+    configs: any[],
+    predefinedGroupKeys: string[] = [],
+    fixture: ComponentFixture<HostComponent> = hostFixture
+  ) => {
+    const component = fixture.debugElement.query(By.directive(OneCXColumnGroupSelectionComponent))!
+      .componentInstance as OneCXColumnGroupSelectionComponent
+    component.columns = predefinedGroupKeys.length > 0 ? [{ id: 'col', predefinedGroupKeys } as any] : ([] as any)
     childStore.patchState({
       searchConfigs: configs
     })
-    hostFixture.detectChanges()
-    await settle()
+    fixture.detectChanges()
+    await settle(fixture)
   }
 
   const openItems = async () => (await harness()).getSelectItems()
@@ -1790,6 +1859,19 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     (await TestbedHarnessEnvironment.documentRootLoader(hostFixture).getHarness(
       OneCXColumnGroupSelectionHarness
     )) as OneCXColumnGroupSelectionHarness
+
+  // The panel is appended to a body-level container the remote owns (PrimeNG `appendTo`), so it no
+  // longer renders inside the remote element. The container is the only element in the fixture's DOM
+  // that carries the no-portal-layout-styles marker (the remote itself carries the `data-style-id`
+  // attribute, not the marker), so the marker is the unique locator.
+  const findPanelContainer = (): HTMLElement | null =>
+    document.body.querySelector(`[${dataNoPortalLayoutStylesAttribute}]`)
+
+  // The container tests create/destroy the body-level container independently of the shared
+  // `hostFixture`; sweep any stray container so each test starts from a clean body.
+  const removeAllPanelContainers = (): void => {
+    document.body.querySelectorAll(`[${dataNoPortalLayoutStylesAttribute}]`).forEach((node) => node.remove())
+  }
 
   // `PortalDialogService`, `SearchConfigAPIService` and `PortalMessageService` are all
   // `providedIn: 'any'`, so the child would otherwise resolve the real services from the root
@@ -1813,6 +1895,9 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
 
   beforeEach(async () => {
     ;(portalDialogHostMock.openDialog as jest.Mock).mockReset()
+    // The remote appends a body-level panel container in `ngAfterViewInit`; sweep any container left
+    // by a previous test so `findPanelContainer` never resolves a stale one.
+    removeAllPanelContainers()
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.overrideComponent(OneCXColumnGroupSelectionComponent, {
       add: {
@@ -1901,10 +1986,10 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     await hostFixture.whenStable()
 
     // Both group headers render as the grouped panel's `#group` template rows (`.sc-search-config-group-header`),
-    // not as option leaves, so they carry no `aria-label` and are asserted by their rendered text.
-    const groupHeaders = hostFixture.nativeElement.querySelectorAll(
-      '.sc-search-config-group-header'
-    ) as NodeListOf<HTMLElement>
+    // not as option leaves, so they carry no `aria-label` and are asserted by their rendered text. The panel
+    // renders in the body-level container (not the host), so scope the query to the panel.
+    const panel = document.body.querySelector('.sc-search-config-panel') as HTMLElement
+    const groupHeaders = panel.querySelectorAll('.sc-search-config-group-header') as NodeListOf<HTMLElement>
     expect(Array.from(groupHeaders).map((header) => header.textContent?.trim())).toEqual(['Predefined', 'Saved'])
     // The predefined host column groups and the two saved column configs all render as option rows.
     expect(await h.findSelectItem('default')).not.toBeNull()
@@ -1924,23 +2009,101 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     expect(await h.findSelectItem(onlyValuesConfig.name)).toBeNull()
   })
 
-  it('should render the select and its opened panel inside the remote element with the style hooks when configs are available', async () => {
+  // The grouped column select's panel is appended to a body-level container the remote owns (PrimeNG
+  // `appendTo`) rather than inside the (clipping) `<p-select>`, so it is no longer clipped by the page
+  // header. These three tests prove the container's placement, its style-scope stamping (the copied
+  // `data-style-id` and the no-portal-layout-styles marker), its standalone fallback when no ancestor
+  // carries a style id, and that it is removed when the remote is destroyed.
+
+  it('should append the opened panel into a body-level container that copies the remote style scope id', async () => {
     await patchConfigs([config])
 
     const items = await openItems()
     await hostFixture.whenStable()
     expect(items.length).toBeGreaterThan(0)
 
+    // The select host keeps the styleClass hook inside the remote element…
     const select = hostFixture.nativeElement.querySelector('p-select') as HTMLElement
     expect(select.classList.contains('sc-search-config-select')).toBe(true)
 
-    const panel = hostFixture.nativeElement.querySelector('.sc-search-config-panel') as HTMLElement
-    expect(panel).toBeTruthy()
+    // The container is the unique element carrying the no-portal-layout-styles marker. It is created
+    // synchronously in `ngAfterViewInit`, so it already exists.
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    const host = hostFixture.nativeElement
+    expect(document.body.contains(container!)).toBe(true)
+    expect(host.contains(container!)).toBe(false)
 
-    // The option panel renders inside the remote element because `appendTo` is left at its default
-    // (PrimeNG's `self`); pin the recorded decision rather than relying on the panel location alone.
-    const selectInstance = childComponent.select() as Select
-    expect(selectInstance.appendTo()).toBeUndefined()
+    // The container copies the nearest ancestor's `data-style-id` (the wrapper's id) and carries the
+    // no-portal-layout-styles marker that scopes shell styles to it.
+    expect(container!.getAttribute(dataStyleIdAttribute)).toBe(HOST_WRAPPER_STYLE_ID)
+    expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+
+    // PrimeNG defers appending the opened panel into that container (its motion's `onBeforeEnter`, two
+    // RAF frames after the open click) and `whenStable()` does not flush that, so settle for the move
+    // before asserting the panel renders inside the container — not inside the remote element.
+    await waitFor(() => container!.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) !== null)
+    // The opened panel carries the column-only style class alongside the shared panel class (the column
+    // panel is grouped, the header panel is not) — both bound from the constants via the template's
+    // `[panelStyleClass]`; the column-only class is what roots the group-header rule.
+    const openedPanel = container!.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) as HTMLElement
+    expect(openedPanel.classList.contains(SEARCH_CONFIG_PANEL_STYLE_CLASS)).toBe(true)
+    expect(openedPanel.classList.contains(COLUMN_GROUP_PANEL_STYLE_CLASS)).toBe(true)
+    expect(host.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`)).toBeNull()
+  })
+
+  it('should fall back to a body-level container without a style scope id when no ancestor carries one', async () => {
+    // `ngAfterViewInit` runs once per component instance, so the no-ancestor case must be exercised
+    // with a fresh fixture whose wrapper carries no `data-style-id`. Remove the main fixture's
+    // container first (it is not recreated — its component is already initialized) so the fallback
+    // container is the only one in the document.
+    const mainContainer = findPanelContainer()
+    if (mainContainer) {
+      mainContainer.remove()
+    }
+    const fallbackFixture = TestBed.createComponent(HostComponent)
+    fallbackFixture.componentInstance.styleId = null
+    // `*ocxIfPermission="'SEARCHCONFIG#VIEW'"` hides the whole remote (select included) without the
+    // permission, so the fresh child needs it granted before anything renders — the same way the main
+    // child's permissions are set in `beforeEach`.
+    const fallbackChild = fallbackFixture.debugElement.query(By.directive(OneCXColumnGroupSelectionComponent))!
+    fallbackChild.componentInstance.permissions = ['SEARCHCONFIG#VIEW', 'SEARCHCONFIG#CREATE', 'SEARCHCONFIG#DELETE']
+    // `patchConfigs` settles the store's debounced view model on the remote's own fixture (defaulting to
+    // the main `hostFixture`); pass this one so the fallback remote's select renders with the patched
+    // configs and is not left disabled (an empty view model would never open the panel).
+    await patchConfigs([config], [], fallbackFixture)
+    fallbackFixture.detectChanges()
+    await fallbackFixture.whenStable()
+
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    expect(document.body.contains(container!)).toBe(true)
+
+    // The container renders but omits `data-style-id` while keeping the no-portal-layout-styles marker.
+    expect(container!.hasAttribute(dataStyleIdAttribute)).toBe(false)
+    expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+
+    // The panel appends to that container. Open it through the fallback remote's select and settle for
+    // PrimeNG's deferred relocation (its motion's `onBeforeEnter`, two RAF frames after the open click) —
+    // `whenStable()` does not flush that.
+    const select = await (
+      await TestbedHarnessEnvironment.documentRootLoader(fallbackFixture).getHarness(OneCXColumnGroupSelectionHarness)
+    ).getConfigSelect()
+    await select?.open()
+    await fallbackFixture.whenStable()
+    await waitFor(() => container!.querySelector('.sc-search-config-panel') !== null)
+    expect(container!.querySelector('.sc-search-config-panel')).toBeTruthy()
+
+    fallbackFixture.destroy()
+  })
+
+  it('should remove its body-level container when the remote is destroyed', async () => {
+    // The container is created in `ngAfterViewInit`, so it exists while the remote is alive…
+    expect(findPanelContainer()).toBeTruthy()
+
+    // …and is removed from the document body once the remote is destroyed.
+    hostFixture.destroy()
+    expect(document.body.querySelector(`[${dataNoPortalLayoutStylesAttribute}]`)).toBeNull()
   })
 
   it('should apply the saved config when its row is clicked', async () => {
@@ -2059,8 +2222,11 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     // A single config is patched (no predefined groups), so there is exactly one option row; its name
     // span renders the full config name and carries the `pTooltip` directive wired to the same name
     // with `showOnEllipsis` (the tooltip container only mounts once shown, and not in jsdom, so assert
-    // on the rendered text and the directive instance's options).
-    const row = hostFixture.debugElement.query(By.css('.sc-search-config-row'))
+    // on the rendered text and the directive instance's options). The row lives in the panel, which is
+    // appended to a body-level container the remote owns (PrimeNG `appendTo`); the row is read through
+    // the view tree (which survives the panel's move to the container), scoped to the panel so the
+    // collapsed label's reused row classes are not matched.
+    const row = hostFixture.debugElement.query(By.css('.sc-search-config-panel .sc-search-config-row'))
     const nameSpan = row.children[0].nativeElement as HTMLElement
     expect(nameSpan.textContent.trim()).toBe(config.name)
 
@@ -2100,14 +2266,19 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     await (await h.getConfigSelect())?.open()
     await hostFixture.whenStable()
 
-    const row = hostFixture.nativeElement.querySelector('.sc-search-config-row') as HTMLElement
+    // The row lives in the panel, which is appended to a body-level container the remote owns, so
+    // resolve it from the document body (scoped to the panel — the collapsed label reuses the row
+    // classes too).
+    const row = document.body.querySelector('.sc-search-config-panel .sc-search-config-row') as HTMLElement
     expect(row.querySelector('.sc-search-config-row-name')?.textContent.trim()).toBe(onlyColumnsConfig.name)
     expect(row.querySelector('.sc-search-config-modified-marker [aria-hidden="true"]')?.textContent).toBe('*')
     // The name span keeps the config's own name as its tooltip; the `*` marker carries the
-    // translated "Modified" tooltip.
+    // translated "Modified" tooltip. The directives are read through the view tree (which survives the
+    // panel's move to the container); scoping to the panel selects the row's spans, not the collapsed
+    // label's.
     expect(
       hostFixture.debugElement
-        .query(By.css('.sc-search-config-row .sc-search-config-row-name'))!
+        .query(By.css('.sc-search-config-panel .sc-search-config-row .sc-search-config-row-name'))!
         .injector.get(Tooltip)
         .getOption('tooltipLabel')
     ).toBe(onlyColumnsConfig.name)
@@ -2143,11 +2314,13 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     expect(marker.querySelector('.p-hidden-accessible')?.textContent?.trim()).toBe('Modified')
 
     // The opened panel row carries the marker too (the `#item` template), with the accessible name.
-    // (Scoped to the panel — the collapsed label reuses `.sc-search-config-row` too.)
+    // (Scoped to the panel — the collapsed label reuses `.sc-search-config-row` too.) The row lives in
+    // the panel, which is appended to a body-level container the remote owns, so resolve it from the
+    // document body.
     const h = await harness()
     await (await h.getConfigSelect())?.open()
     await hostFixture.whenStable()
-    const row = hostFixture.nativeElement.querySelector('.sc-search-config-panel .sc-search-config-row') as HTMLElement
+    const row = document.body.querySelector('.sc-search-config-panel .sc-search-config-row') as HTMLElement
     expect(row.querySelector('.sc-search-config-modified-marker [aria-hidden="true"]')?.textContent).toBe('*')
     const rowMarker = row.querySelector('.sc-search-config-modified-marker') as HTMLElement
     expect(rowMarker.querySelector('.p-hidden-accessible')?.textContent?.trim()).toBe('Modified')
@@ -2192,9 +2365,10 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     await hostFixture.whenStable()
 
     // Scope to the panel: the collapsed label reuses `.sc-search-config-row` too and would otherwise
-    // be counted as a third "Wide" row.
+    // be counted as a third "Wide" row. The rows live in the panel, which is appended to a body-level
+    // container the remote owns, so resolve them from the document body.
     const rows = Array.from(
-      hostFixture.nativeElement.querySelectorAll('.sc-search-config-panel .sc-search-config-row')
+      document.body.querySelectorAll('.sc-search-config-panel .sc-search-config-row')
     ) as HTMLElement[]
     const wideRows = rows.filter(
       (row) => row.querySelector('.sc-search-config-row-name')?.textContent?.trim() === 'Wide'
@@ -2265,10 +2439,13 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     await hostFixture.whenStable()
 
     // The column-group select marks the row it points at (Wide) with the `*` and the "Modified" tooltip.
-    // Scoped to the panel — the collapsed label reuses `.sc-search-config-row`/`-row-name` too.
+    // Scoped to the panel — the collapsed label reuses `.sc-search-config-row`/`-row-name` too. The
+    // rows live in the panel (a body-level container the remote owns), so resolve them from the
+    // document body; the name spans and marker are read through the view tree (which survives the
+    // panel's move to the container), already scoped to the panel.
     const nameSpans = hostFixture.debugElement.queryAll(By.css('.sc-search-config-panel .sc-search-config-row-name'))
     const rows = Array.from(
-      hostFixture.nativeElement.querySelectorAll('.sc-search-config-panel .sc-search-config-row')
+      document.body.querySelectorAll('.sc-search-config-panel .sc-search-config-row')
     ) as HTMLElement[]
     const wideRow = rows.find(
       (row) => row.querySelector('.sc-search-config-row-name')?.textContent?.trim() === wide.name
@@ -2318,8 +2495,10 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     const h = await harness()
     await (await h.getConfigSelect())?.open()
     await hostFixture.whenStable()
+    // The marker row lives in the panel (a body-level container the remote owns), scoped to the panel
+    // so the collapsed label's reused row classes are not matched.
     expect(
-      hostFixture.nativeElement.querySelector('.sc-search-config-row .sc-search-config-modified-marker')
+      document.body.querySelector('.sc-search-config-panel .sc-search-config-row .sc-search-config-modified-marker')
     ).toBeTruthy()
 
     // Restoring the stored displayed columns clears the flag: the marker is gone and the name tooltip
@@ -2329,11 +2508,13 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     await hostFixture.whenStable()
 
     expect(
-      hostFixture.nativeElement.querySelector('.sc-search-config-row .sc-search-config-modified-marker')
+      document.body.querySelector('.sc-search-config-panel .sc-search-config-row .sc-search-config-modified-marker')
     ).toBeNull()
+    // The name tooltip is read through the view tree (which survives the panel's move to the
+    // container); scoped to the panel so the collapsed label's name span is not matched.
     expect(
       hostFixture.debugElement
-        .query(By.css('.sc-search-config-row .sc-search-config-row-name'))!
+        .query(By.css('.sc-search-config-panel .sc-search-config-row .sc-search-config-row-name'))!
         .injector.get(Tooltip)
         .getOption('tooltipLabel')
     ).toBe(onlyColumnsConfig.name)
@@ -2494,7 +2675,9 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     await hostFixture.whenStable()
     expect(select.focusedOptionIndex()).toBeGreaterThanOrEqual(0)
 
-    const filterInput = hostFixture.nativeElement.querySelector('p-select input[role="searchbox"]') as HTMLElement
+    // The filter input is part of the opened panel, which is appended to a body-level container the
+    // remote owns, so resolve it from the document body (scoped to the panel).
+    const filterInput = document.body.querySelector('.sc-search-config-panel input[role="searchbox"]') as HTMLElement
     expect(filterInput).toBeTruthy()
     filterInput.dispatchEvent(new KeyboardEvent('keydown', { code: 'Delete', bubbles: true, cancelable: true }))
     await hostFixture.whenStable()
