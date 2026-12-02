@@ -3,7 +3,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
-  Inject,
+  inject,
   Input,
   OnDestroy,
   ViewChild,
@@ -118,17 +118,16 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
   @ViewChild('manageButton', { read: ElementRef })
   manageButton?: ElementRef<HTMLButtonElement>
 
-  constructor(
-    @Inject(REMOTE_COMPONENT_CONFIG)
-    private readonly baseUrl: ReplaySubject<RemoteComponentConfig>,
-    private readonly userService: UserService,
-    private readonly translateService: TranslateService,
-    private readonly searchConfigService: SearchConfigAPIService,
-    private readonly portalDialogService: PortalDialogService,
-    private readonly portalMessageService: PortalMessageService,
-    private readonly appStateService: AppStateService,
-    private readonly searchConfigStore: SearchConfigStore
-  ) {
+  private readonly baseUrl = inject<ReplaySubject<RemoteComponentConfig>>(REMOTE_COMPONENT_CONFIG)
+  private readonly userService = inject(UserService)
+  private readonly translateService = inject(TranslateService)
+  private readonly searchConfigService = inject(SearchConfigAPIService)
+  private readonly portalDialogService = inject(PortalDialogService)
+  private readonly portalMessageService = inject(PortalMessageService)
+  private readonly appStateService = inject(AppStateService)
+  private readonly searchConfigStore = inject(SearchConfigStore)
+
+  constructor() {
     this.userService.lang$.subscribe((lang) => {
       this.translateService.use(lang)
     })
@@ -306,10 +305,10 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
           })
           const config = response.configs.find((config) => config.id === response.id)
           setTimeout(() => {
-            config && this.searchConfigStore.addSearchConfig(config)
+            if (config) this.searchConfigStore.addSearchConfig(config)
           })
           setTimeout(() => {
-            config && this.searchConfigStore.setCurrentConfig(config)
+            if (config) this.searchConfigStore.setCurrentConfig(config)
           })
         }
       })

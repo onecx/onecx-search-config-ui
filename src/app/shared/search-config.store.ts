@@ -1,4 +1,4 @@
-import { Inject, Injectable, InjectionToken } from '@angular/core'
+import { inject, Injectable, InjectionToken } from '@angular/core'
 import { ComponentStore } from '@ngrx/component-store'
 import { Observable, filter, tap, withLatestFrom } from 'rxjs'
 
@@ -141,16 +141,14 @@ export const initialState: SearchConfigState = {
 
 @Injectable()
 export class SearchConfigStore extends ComponentStore<SearchConfigState> {
+  private readonly storeName = inject(SEARCH_CONFIG_STORE_NAME)
+  private readonly searchConfigTopic$ = inject(SEARCH_CONFIG_TOPIC)
+
   columnGroupComponentReloading = false
 
-  constructor(
-    @Inject(SEARCH_CONFIG_STORE_NAME)
-    private readonly storeName: string,
-    @Inject(SEARCH_CONFIG_TOPIC)
-    private readonly searchConfigTopic$: SearchConfigTopic
-  ) {
+  constructor() {
     super(initialState)
-    this.activateStore(storeName)
+    this.activateStore(this.storeName)
   }
 
   // *********** Updaters *********** //

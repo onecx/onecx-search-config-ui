@@ -4,7 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
-  Inject,
+  inject,
   Input,
   OnDestroy,
   OnInit,
@@ -145,16 +145,15 @@ export class OneCXColumnGroupSelectionComponent
   @ViewChild('manageButton', { read: ElementRef })
   manageButton?: ElementRef<HTMLButtonElement>
 
-  constructor(
-    @Inject(REMOTE_COMPONENT_CONFIG)
-    private readonly baseUrl: ReplaySubject<RemoteComponentConfig>,
-    private readonly userService: UserService,
-    private readonly translateService: TranslateService,
-    private readonly searchConfigService: SearchConfigAPIService,
-    private readonly searchConfigStore: SearchConfigStore,
-    private readonly portalDialogService: PortalDialogService,
-    private readonly portalMessageService: PortalMessageService
-  ) {
+  private readonly baseUrl = inject<ReplaySubject<RemoteComponentConfig>>(REMOTE_COMPONENT_CONFIG)
+  private readonly userService = inject(UserService)
+  private readonly translateService = inject(TranslateService)
+  private readonly searchConfigService = inject(SearchConfigAPIService)
+  private readonly searchConfigStore = inject(SearchConfigStore)
+  private readonly portalDialogService = inject(PortalDialogService)
+  private readonly portalMessageService = inject(PortalMessageService)
+
+  constructor() {
     this.translateService.use(this.userService.lang$.getValue())
 
     this.dataRevertSub = this.searchConfigStore.dataToRevert$

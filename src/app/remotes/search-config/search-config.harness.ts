@@ -61,7 +61,7 @@ export class OneCXSearchConfigHarness extends ContentContainerComponentHarness {
     if (!overlay) return null
     try {
       return await overlay.getHarness(PButtonHarness)
-    } catch (err) {
+    } catch {
       return null
     }
   }
