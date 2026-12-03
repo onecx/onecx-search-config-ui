@@ -14,13 +14,15 @@ describe('CreateOrEditSearchConfigDialogComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        CreateOrEditSearchConfigDialogComponent
-      ],
-      providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting(), provideTranslateTestingService({
-        de: require('src/assets/i18n/de.json'),
-        en: require('src/assets/i18n/en.json')
-      })]
+      imports: [CreateOrEditSearchConfigDialogComponent],
+      providers: [
+        provideHttpClient(withInterceptorsFromDi()),
+        provideHttpClientTesting(),
+        provideTranslateTestingService({
+          de: require('src/assets/i18n/de.json'),
+          en: require('src/assets/i18n/en.json')
+        })
+      ]
     }).compileComponents()
 
     const translate = TestBed.inject(TranslateService)

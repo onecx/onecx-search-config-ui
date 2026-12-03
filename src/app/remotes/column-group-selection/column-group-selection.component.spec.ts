@@ -1,6 +1,5 @@
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing'
-import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { provideHttpClient } from '@angular/common/http'
 import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
 import { DialogService } from 'primeng/dynamicdialog'
@@ -89,10 +88,7 @@ describe('OneCXColumnGroupSelectionComponent', () => {
   beforeEach(() => {
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.configureTestingModule({
-      imports: [
-        OneCXColumnGroupSelectionComponent,
-        NoopAnimationsModule
-      ],
+      imports: [OneCXColumnGroupSelectionComponent],
       providers: [
         DialogService,
         provideHttpClient(),

@@ -1,6 +1,5 @@
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing'
-import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { provideHttpClient } from '@angular/common/http'
 import { TranslateService } from '@ngx-translate/core'
 import { DialogService } from 'primeng/dynamicdialog'
@@ -91,7 +90,7 @@ describe('OneCXSearchConfigComponent', () => {
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.configureTestingModule({
       declarations: [],
-      imports: [OneCXSearchConfigComponent, NoopAnimationsModule],
+      imports: [OneCXSearchConfigComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -135,9 +134,9 @@ describe('OneCXSearchConfigComponent', () => {
     translate.setFallbackLang('en')
 
     const appState = TestBed.inject(AppStateService)
-    jest.spyOn(appState.currentMfe$, 'asObservable').mockReturnValue(
-      of({ appId: 'appId', productName: 'product' } as any)
-    )
+    jest
+      .spyOn(appState.currentMfe$, 'asObservable')
+      .mockReturnValue(of({ appId: 'appId', productName: 'product' } as any))
     baseUrlSubject.next('base_url_mock')
     ;(portalDialogSpy.openDialog as jest.Mock).mockReset()
     ;(searchConfigServiceSpy.createSearchConfig as jest.Mock).mockReset()
@@ -211,9 +210,9 @@ describe('OneCXSearchConfigComponent', () => {
         .mockReturnValue(of({ configs } as any))
 
       const appState = TestBed.inject(AppStateService)
-      jest.spyOn(appState.currentMfe$, 'asObservable').mockReturnValue(
-        of({ appId: 'appId', productName: 'product' } as any)
-      )
+      jest
+        .spyOn(appState.currentMfe$, 'asObservable')
+        .mockReturnValue(of({ appId: 'appId', productName: 'product' } as any))
 
       component.ocxRemoteComponentConfig = {
         appId: 'appId',
