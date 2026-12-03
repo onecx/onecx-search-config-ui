@@ -1,8 +1,9 @@
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing'
 import { provideHttpClient } from '@angular/common/http'
-import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
+import { TranslateService } from '@ngx-translate/core'
 import { DialogService } from 'primeng/dynamicdialog'
+import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
 
 import { FakeTopic } from '@onecx/angular-integration-interface/mocks'
 import { PortalDialogService } from '@onecx/angular-accelerator'
@@ -20,7 +21,6 @@ import { advancedViewMode, basicViewMode } from 'src/app/shared/constants'
 import { CreateOrEditSearchConfigDialogComponent } from 'src/app/shared/components/create-or-edit-search-config-dialog/create-or-edit-search-config-dialog.component'
 import { Configuration, SearchConfigAPIService } from 'src/app/shared/generated'
 import { OneCXColumnGroupSelectionComponent } from './column-group-selection.component'
-import { TranslateService } from '@ngx-translate/core'
 
 const createSpyObj = (baseName: string, methodNames: Array<string>): { [key: string]: any } => {
   const obj: any = {}

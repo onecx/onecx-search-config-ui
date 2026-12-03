@@ -4,9 +4,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { TranslateService } from '@ngx-translate/core'
 
 import { DialogState } from '@onecx/angular-accelerator'
+import { provideTranslateTestingService } from '@onecx/angular-testing'
 
 import { CreateOrEditSearchConfigDialogComponent } from './create-or-edit-search-config-dialog.component'
-import { provideTranslateTestingService } from '@onecx/angular-testing'
 
 describe('CreateOrEditSearchConfigDialogComponent', () => {
   let component: CreateOrEditSearchConfigDialogComponent

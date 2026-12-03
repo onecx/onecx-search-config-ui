@@ -24,13 +24,14 @@ import {
   withLatestFrom
 } from 'rxjs'
 
+import { PrimeIcons } from 'primeng/api'
 import { ButtonModule } from 'primeng/button'
 import { Popover, PopoverModule } from 'primeng/popover'
-import { PrimeIcons } from 'primeng/api'
-import { TooltipModule } from 'primeng/tooltip'
 import { FocusTrapModule } from 'primeng/focustrap'
+import { TooltipModule } from 'primeng/tooltip'
 
-import { AngularAcceleratorModule, SearchConfigData, PortalDialogService } from '@onecx/angular-accelerator'
+import { PortalDialogService } from '@onecx/angular-accelerator'
+import { AngularAcceleratorModule, SearchConfigData } from '@onecx/angular-accelerator'
 import { AppStateService, PortalMessageService, UserService } from '@onecx/angular-integration-interface'
 import { MfeInfo } from '@onecx/integration-interface'
 import {
@@ -71,11 +72,11 @@ import { environment } from 'src/environments/environment'
     AngularRemoteComponentsModule,
     AsyncPipe,
     AngularAcceleratorModule,
-    TranslateModule,
     ButtonModule,
+    FocusTrapModule,
     PopoverModule,
     TooltipModule,
-    FocusTrapModule
+    TranslateModule
   ]
 })
 export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemoteWebcomponent, OnDestroy {

@@ -1,6 +1,6 @@
-import { filter, take } from 'rxjs'
 import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
+import { filter, take } from 'rxjs'
 
 import { FakeTopic } from '@onecx/angular-integration-interface/mocks'
 

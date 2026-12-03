@@ -2,10 +2,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing'
 import { provideHttpClient } from '@angular/common/http'
 import { TranslateService } from '@ngx-translate/core'
-import { DialogService } from 'primeng/dynamicdialog'
 import { ReplaySubject, firstValueFrom, of, throwError } from 'rxjs'
 
-import { PortalDialogService } from '@onecx/angular-accelerator'
+import { PortalDialogService, providePortalDialogService } from '@onecx/angular-accelerator'
 import { AppStateService, PortalMessageService } from '@onecx/angular-integration-interface'
 import { FakeTopic } from '@onecx/angular-integration-interface/mocks'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
@@ -89,11 +88,11 @@ describe('OneCXSearchConfigComponent', () => {
   beforeEach(() => {
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.configureTestingModule({
-      declarations: [],
       imports: [OneCXSearchConfigComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        providePortalDialogService(),
         provideTranslateTestingService({
           de: require('src/assets/i18n/de.json'),
           en: require('src/assets/i18n/en.json')
@@ -114,7 +113,6 @@ describe('OneCXSearchConfigComponent', () => {
           provide: SEARCH_CONFIG_TOPIC,
           useValue: new FakeTopic<SearchConfigMessage>()
         },
-        DialogService,
         {
           provide: PortalDialogService,
           useValue: portalDialogSpy
