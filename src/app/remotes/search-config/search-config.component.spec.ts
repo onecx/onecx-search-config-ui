@@ -6,6 +6,7 @@ import {
   Component,
   EnvironmentProviders,
   Injector,
+  Input,
   NgZone,
   Provider,
   runInInjectionContext,
@@ -32,7 +33,12 @@ import {
   provideShellCapabilityServiceMock
 } from '@onecx/angular-integration-interface/mocks'
 import { PButtonHarness, provideTranslateTestingService } from '@onecx/angular-testing'
-import { REMOTE_COMPONENT_CONFIG, RemoteComponentConfig } from '@onecx/angular-utils'
+import {
+  REMOTE_COMPONENT_CONFIG,
+  RemoteComponentConfig,
+  dataNoPortalLayoutStylesAttribute,
+  dataStyleIdAttribute
+} from '@onecx/angular-utils'
 import { getWindowState } from '@onecx/angular-webcomponents'
 
 import {
@@ -50,6 +56,7 @@ import {
   SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS,
   SEARCH_CONFIG_DIALOG_CANCEL_BUTTON_ID,
   SEARCH_CONFIG_DIALOG_WIDTH,
+  SEARCH_CONFIG_PANEL_STYLE_CLASS,
   SEARCH_CONFIG_SAVE_AS_BUTTON_ID
 } from 'src/app/shared/constants'
 import { OneCXSearchConfigComponent } from './search-config.component'
@@ -67,6 +74,27 @@ const createSpyObj = (methodNames: Array<string>): { [key: string]: any } => {
 }
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+// The `p-select` panel's relocation into its `appendTo` container is deferred by PrimeNG's motion
+// (`p-motion` `onBeforeEnter`, two `requestAnimationFrame` frames after the open click) and is not
+// flushed by `whenStable()`. Placement assertions must settle for that move. `waitFor` polls until the
+// condition holds or the budget is exhausted; it yields one macrotask per poll so the deferred frames
+// can fire in between.
+const waitFor = async (
+  condition: () => boolean | Promise<boolean>,
+  { timeout = 2000, interval = 16 }: { timeout?: number; interval?: number } = {}
+): Promise<void> => {
+  const deadline = Date.now() + timeout
+  for (;;) {
+    if (await condition()) {
+      return
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(`waitFor: condition not met within ${timeout}ms`)
+    }
+    await delay(interval)
+  }
+}
 
 // The Save As helper receives the saved configs as a live store selector (not a snapshot), so the
 // dialog tracks the store while it is open. The `existingConfigs` input is asserted with
@@ -352,6 +380,8 @@ describe('OneCXSearchConfigComponent', () => {
         () =>
           new OneCXSearchConfigComponent(
             localBaseUrl,
+            { nativeElement: {} } as any,
+            { markForCheck: jest.fn() } as any,
             { lang$: of('en') } as any,
             { use: jest.fn() } as any,
             searchConfigServiceSpy,
@@ -1214,12 +1244,23 @@ describe('OneCXSearchConfigComponent', () => {
   })
 })
 
+// The host fixture is wrapped in an element carrying the remote's style scope id, mirroring the
+// shell (the shell sets `data-style-id` on the element that wraps each remote). The remote copies
+// that id onto the body-level panel container it owns, so the panel is styled through the same
+// `@scope([data-style-id=…])` as the remote's own dialogs.
+const HOST_WRAPPER_STYLE_ID = 'host-style-scope'
+
 @Component({
   standalone: true,
   imports: [OneCXSearchConfigComponent],
-  template: '<app-ocx-search-config></app-ocx-search-config>'
+  template: `<div [attr.${dataStyleIdAttribute}]="styleId"><app-ocx-search-config></app-ocx-search-config></div>`
 })
-class HostComponent {}
+class HostComponent {
+  // `string | null`: a `null` id removes the `data-style-id` attribute (the shell-unscoped fallback)
+  // the container tests exercise.
+  @Input({ required: false })
+  styleId: string | null = HOST_WRAPPER_STYLE_ID
+}
 
 describe('OneCXSearchConfigHarness (remote host element)', () => {
   let hostFixture: ComponentFixture<HostComponent>
@@ -1242,14 +1283,20 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
 
   let baseUrlSubject: ReplaySubject<any>
 
-  const patchConfigs = async (configs: SearchConfigFixture[]) => {
+  // The change detection that settles the store's debounced view model (`vm$`) runs on the remote's own
+  // fixture, so it takes the fixture as a parameter. The shared `hostFixture` is the default, so every
+  // existing call site is unchanged; the fallback container test passes its own fresh fixture.
+  const patchConfigs = async (
+    configs: SearchConfigFixture[],
+    fixture: ComponentFixture<HostComponent> = hostFixture
+  ) => {
     childStore.patchState({
       searchConfigs: configs
     })
-    hostFixture.detectChanges()
+    fixture.detectChanges()
     await delay(80)
-    hostFixture.detectChanges()
-    await hostFixture.whenStable()
+    fixture.detectChanges()
+    await fixture.whenStable()
   }
 
   const openItems = async () => (await harness()).getSelectItems()
@@ -1266,6 +1313,19 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     (await TestbedHarnessEnvironment.documentRootLoader(hostFixture).getHarness(
       OneCXSearchConfigHarness
     )) as OneCXSearchConfigHarness
+
+  // The panel is appended to a body-level container the remote owns (PrimeNG `appendTo`), so it no
+  // longer renders inside the remote element. The container is the only element in the fixture's DOM
+  // that carries the no-portal-layout-styles marker (the remote itself carries the `data-style-id`
+  // attribute, not the marker), so the marker is the unique locator.
+  const findPanelContainer = (): HTMLElement | null =>
+    document.body.querySelector(`[${dataNoPortalLayoutStylesAttribute}]`)
+
+  // The container tests create/destroy the body-level container independently of the shared
+  // `hostFixture`; sweep any stray container so each test starts from a clean body.
+  const removeAllPanelContainers = (): void => {
+    document.body.querySelectorAll(`[${dataNoPortalLayoutStylesAttribute}]`).forEach((node) => node.remove())
+  }
 
   // `PortalDialogService`, `SearchConfigAPIService` and `PortalMessageService` are all
   // `providedIn: 'any'`, so the child would otherwise resolve the real services from the root
@@ -1289,6 +1349,9 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
 
   beforeEach(async () => {
     ;(portalDialogHostMock.openDialog as jest.Mock).mockReset()
+    // The remote appends a body-level panel container in `ngAfterViewInit`; sweep any container left
+    // by a previous test so `findPanelContainer` never resolves a stale one.
+    removeAllPanelContainers()
     baseUrlSubject = new ReplaySubject<any>(1)
     TestBed.overrideComponent(OneCXSearchConfigComponent, {
       add: {
@@ -1440,22 +1503,99 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     expect(await h.findSelectItem(onlyColumnsConfig.name)).toBeNull()
   })
 
-  it('should render the select and its opened panel inside the remote element with the style hooks when configs are available', async () => {
+  // The config select panel is appended to a body-level container the remote owns (PrimeNG
+  // `appendTo`) rather than inside the (clipping) `<p-select>`, so it is no longer clipped by the
+  // page header. These three tests prove the container's placement, its style-scope stamping (the
+  // copied `data-style-id` and the no-portal-layout-styles marker), its standalone fallback when no
+  // ancestor carries a style id, and that it is removed when the remote is destroyed.
+
+  it('should append the opened panel into a body-level container that copies the remote style scope id', async () => {
     await patchConfigs([config])
 
     const items = await openItems()
     await hostFixture.whenStable()
     expect(items.length).toBeGreaterThan(0)
 
-    // The select host carries the styleClass hook.
+    // The select host keeps the styleClass hook inside the remote element…
     const select = hostFixture.nativeElement.querySelector('p-select') as HTMLElement
     expect(select.classList.contains('sc-search-config-select')).toBe(true)
 
-    // The opened panel carries the panelStyleClass hook and renders inside `<p-select>` (PrimeNG
-    // default `self`), which is a descendant of the remote element, so it resolves from the remote
-    // element rather than the document body.
-    const panel = hostFixture.nativeElement.querySelector('.sc-search-config-panel') as HTMLElement
-    expect(panel).toBeTruthy()
+    // The container is the unique element carrying the no-portal-layout-styles marker. It is created
+    // synchronously in `ngAfterViewInit`, so it already exists.
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    const host = hostFixture.nativeElement
+    expect(document.body.contains(container!)).toBe(true)
+    expect(host.contains(container!)).toBe(false)
+
+    // The container copies the nearest ancestor's `data-style-id` (the wrapper's id) and carries the
+    // no-portal-layout-styles marker that scopes shell styles to it.
+    expect(container!.getAttribute(dataStyleIdAttribute)).toBe(HOST_WRAPPER_STYLE_ID)
+    expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+
+    // PrimeNG defers appending the opened panel into that container (its motion's `onBeforeEnter`, two
+    // RAF frames after the open click) and `whenStable()` does not flush that, so settle for the move
+    // before asserting the panel renders inside the container — not inside the remote element.
+    await waitFor(() => container!.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) !== null)
+    // The opened panel carries the shared panel style class bound from the `SEARCH_CONFIG_PANEL_STYLE_CLASS`
+    // constant (the template's `[panelStyleClass]`), which roots the shared panel rule in `src/styles.scss`.
+    const openedPanel = container!.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) as HTMLElement
+    expect(openedPanel.classList.contains(SEARCH_CONFIG_PANEL_STYLE_CLASS)).toBe(true)
+    expect(host.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`)).toBeNull()
+  })
+
+  it('should fall back to a body-level container without a style scope id when no ancestor carries one', async () => {
+    // `ngAfterViewInit` runs once per component instance, so the no-ancestor case must be exercised
+    // with a fresh fixture whose wrapper carries no `data-style-id`. Remove the main fixture's
+    // container first (it is not recreated — its component is already initialized) so the fallback
+    // container is the only one in the document.
+    const mainContainer = findPanelContainer()
+    if (mainContainer) {
+      mainContainer.remove()
+    }
+    const fallbackFixture = TestBed.createComponent(HostComponent)
+    fallbackFixture.componentInstance.styleId = null
+    // `*ocxIfPermission="'SEARCHCONFIG#VIEW'"` hides the whole remote (select included) without the
+    // permission, so the fresh child needs it granted before anything renders — the same way the main
+    // child's permissions are set in `beforeEach`.
+    const fallbackChild = fallbackFixture.debugElement.query(By.directive(OneCXSearchConfigComponent))!
+    fallbackChild.componentInstance.permissions = ['SEARCHCONFIG#VIEW', 'SEARCHCONFIG#CREATE', 'SEARCHCONFIG#DELETE']
+    // `patchConfigs` settles the store's debounced view model on the remote's own fixture (defaulting to
+    // the main `hostFixture`); pass this one so the fallback remote's select renders with the patched
+    // configs and is not left disabled (an empty view model would never open the panel).
+    await patchConfigs([config], fallbackFixture)
+    fallbackFixture.detectChanges()
+    await fallbackFixture.whenStable()
+
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    expect(document.body.contains(container!)).toBe(true)
+
+    // The container renders but omits `data-style-id` while keeping the no-portal-layout-styles marker.
+    expect(container!.hasAttribute(dataStyleIdAttribute)).toBe(false)
+    expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+
+    // The panel appends to that container. Open it through the fallback remote's select and settle for
+    // PrimeNG's deferred relocation (its motion's `onBeforeEnter`, two RAF frames after the open click) —
+    // `whenStable()` does not flush that.
+    const select = await (
+      await TestbedHarnessEnvironment.documentRootLoader(fallbackFixture).getHarness(OneCXSearchConfigHarness)
+    ).getConfigSelect()
+    await select?.open()
+    await fallbackFixture.whenStable()
+    await waitFor(() => container!.querySelector('.sc-search-config-panel') !== null)
+    expect(container!.querySelector('.sc-search-config-panel')).toBeTruthy()
+
+    fallbackFixture.destroy()
+  })
+
+  it('should remove its body-level container when the remote is destroyed', async () => {
+    // The container is created in `ngAfterViewInit`, so it exists while the remote is alive…
+    expect(findPanelContainer()).toBeTruthy()
+
+    // …and is removed from the document body once the remote is destroyed.
+    hostFixture.destroy()
+    expect(document.body.querySelector(`[${dataNoPortalLayoutStylesAttribute}]`)).toBeNull()
   })
 
   it('should apply the config when its row is clicked', async () => {
@@ -1592,7 +1732,10 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     await hostFixture.whenStable()
     expect(select.focusedOptionIndex()).toBe(0)
 
-    const filterInput = hostFixture.nativeElement.querySelector('p-select input[role="searchbox"]') as HTMLElement
+    // The filter input lives in the panel, which is appended to a body-level container the remote owns
+    // (PrimeNG `appendTo`), so it no longer renders inside the remote element; resolve it from the
+    // document body, scoped to the panel.
+    const filterInput = document.body.querySelector('.sc-search-config-panel input[role="searchbox"]') as HTMLElement
     expect(filterInput).toBeTruthy()
     filterInput.dispatchEvent(new KeyboardEvent('keydown', { code: 'Delete', bubbles: true, cancelable: true }))
     await hostFixture.whenStable()
@@ -1633,12 +1776,18 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     // render in jsdom), so assert on the rendered full-name text and the directive instance's options.
     const h = await harness()
     expect(await h.getRowByName(config.name)).toBeTruthy()
-    // A single config is patched, so there is exactly one row name span.
-    const nameSpan = hostFixture.nativeElement.querySelector('.sc-search-config-row-name') as HTMLElement
+    // A single config is patched, so there is exactly one row name span. It lives in the panel, which
+    // is appended to a body-level container the remote owns (PrimeNG `appendTo`), so resolve it from
+    // the document body, scoped to the panel.
+    const nameSpan = document.body.querySelector('.sc-search-config-panel .sc-search-config-row-name') as HTMLElement
     expect(nameSpan).toBeTruthy()
     expect(nameSpan.textContent.trim()).toBe(config.name)
 
-    const tooltip = hostFixture.debugElement.query(By.css(`.sc-search-config-row-name`)).injector.get(Tooltip)
+    // The `Tooltip` directive is read through the view tree (survives the panel's move to the
+    // container); scoping to the panel selects the row's name span, not the collapsed label's.
+    const tooltip = hostFixture.debugElement
+      .query(By.css(`.sc-search-config-panel .sc-search-config-row-name`))
+      .injector.get(Tooltip)
     expect(tooltip).toBeTruthy()
     expect(tooltip.getOption('showOnEllipsis')).toBe(true)
     expect(tooltip.getOption('tooltipLabel')).toBe(config.name)
@@ -1682,11 +1831,13 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     expect(collapsedMarker.querySelector('.p-hidden-accessible')?.textContent?.trim()).toBe('Modified')
 
     // The opened row of the selected config carries the marker as a sibling of the name span…
-    // (scoped to the panel — the collapsed label reuses `.sc-search-config-row` too.)
+    // (scoped to the panel — the collapsed label reuses `.sc-search-config-row` too.) The row lives in
+    // the panel, which is appended to a body-level container the remote owns, so resolve it from the
+    // document body.
     const h = await harness()
     await (await h.getConfigSelect())?.open()
     await hostFixture.whenStable()
-    const row = hostFixture.nativeElement.querySelector('.sc-search-config-panel .sc-search-config-row') as HTMLElement
+    const row = document.body.querySelector('.sc-search-config-panel .sc-search-config-row') as HTMLElement
     expect(row.querySelector('.sc-search-config-row-name')?.textContent.trim()).toBe(config.name)
     expect(row.querySelector('.sc-search-config-modified-marker [aria-hidden="true"]')?.textContent).toBe('*')
 
@@ -1874,11 +2025,15 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
   it('should show the filter placeholder and the no-match text when the filter matches no config', async () => {
     await patchConfigs([config, onlyValuesConfig])
 
-    // Open the panel so the in-panel filter input is rendered.
+    // Open the panel so the in-panel filter input is rendered. The filter input and the empty message
+    // both live in the panel, which is appended to a body-level container the remote owns (PrimeNG
+    // `appendTo`), so resolve them from the document body, scoped to the panel.
     await openItems()
     await hostFixture.whenStable()
 
-    const filterInput = hostFixture.nativeElement.querySelector('p-select input[role="searchbox"]') as HTMLInputElement
+    const filterInput = document.body.querySelector(
+      '.sc-search-config-panel input[role="searchbox"]'
+    ) as HTMLInputElement
     expect(filterInput).toBeTruthy()
     expect(filterInput.placeholder).toBe('Filter by name')
 
@@ -1888,7 +2043,7 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     hostFixture.detectChanges()
     await hostFixture.whenStable()
 
-    const emptyMessage = hostFixture.nativeElement.querySelector('.p-select-empty-message')
+    const emptyMessage = document.body.querySelector('.sc-search-config-panel .p-select-empty-message')
     expect(emptyMessage).toBeTruthy()
     expect(emptyMessage!.textContent.trim()).toBe('No matching configs')
   })

@@ -1,5 +1,16 @@
 import { AsyncPipe, Location } from '@angular/common'
-import { Component, EventEmitter, Inject, Input, OnDestroy, ChangeDetectionStrategy, viewChild } from '@angular/core'
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  EventEmitter,
+  Inject,
+  Input,
+  OnDestroy,
+  viewChild
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ReplaySubject, Subscription, debounceTime, withLatestFrom } from 'rxjs'
@@ -29,11 +40,13 @@ import {
   basicViewMode,
   basicViewModeType,
   SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS,
+  SEARCH_CONFIG_PANEL_STYLE_CLASS,
   SEARCH_CONFIG_SAVE_AS_BUTTON_ID
 } from 'src/app/shared/constants'
 import { hasColumns, hasValues } from 'src/app/shared/search-config.utils'
 import { confirmAndDeleteSearchConfig } from 'src/app/shared/search-config-delete'
 import { loadSearchConfigInfos, saveSearchConfig } from 'src/app/shared/search-config-create'
+import { createOverlayContainer, removeOverlayContainer } from 'src/app/shared/overlay-container'
 import { environment } from 'src/environments/environment'
 
 @Component({
@@ -55,7 +68,7 @@ import { environment } from 'src/environments/environment'
     TooltipModule
   ]
 })
-export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemoteWebcomponent, OnDestroy {
+export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemoteWebcomponent, OnDestroy, AfterViewInit {
   hasValues = hasValues
   @Input() set pageName(pageName: string) {
     setTimeout(() => {
@@ -86,12 +99,25 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
   saveAsIcon = PrimeIcons.SAVE
   deleteIcon = PrimeIcons.TRASH
   saveAsButtonId = SEARCH_CONFIG_SAVE_AS_BUTTON_ID
+  // The config select's panel style hook (bound as `[panelStyleClass]`), reached through the container's
+  // copied `data-style-id` (see the top-level `.sc-search-config-panel` rule in `src/styles.scss`).
+  panelStyleClass = SEARCH_CONFIG_PANEL_STYLE_CLASS
+
+  /**
+   * The body-level container the config select panel is appended to (see the template's `[appendTo]`),
+   * so the panel is no longer clipped by the page header. Created in `ngAfterViewInit` (once the
+   * remote's own element is in the DOM and its ancestor chain is walkable for the scope id) and
+   * removed in `ngOnDestroy`.
+   */
+  panelContainer: HTMLElement | undefined
 
   permissions: string[] = []
 
   constructor(
     @Inject(REMOTE_COMPONENT_CONFIG)
     private readonly baseUrl: ReplaySubject<RemoteComponentConfig>,
+    private readonly el: ElementRef<HTMLElement>,
+    private readonly changeDetectorRef: ChangeDetectorRef,
     private readonly userService: UserService,
     private readonly translateService: TranslateService,
     private readonly searchConfigService: SearchConfigAPIService,
@@ -147,8 +173,27 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
         )
       })
   }
+  ngAfterViewInit(): void {
+    // The panel is appended to a body-level container this remote owns (not the clipping `<p-select>`),
+    // so the page header can no longer clip it. The container copies the remote's nearest ancestor
+    // `data-style-id` (omitting the attribute when none exists — the shell-unscoped fallback) and
+    // carries the no-portal-layout-styles marker, so the panel is styled through the same shell scope
+    // as the remote's own dialogs. The host element is in the DOM here, so its ancestor chain is
+    // walkable for the scope id.
+    this.panelContainer = createOverlayContainer(this.el.nativeElement)
+    // The `[appendTo]` is a signal input on PrimeNG's `Select`, which re-evaluates independently of
+    // this OnPush host's own view — mark it dirty so the container is wired up on the next pass.
+    this.changeDetectorRef.markForCheck()
+  }
+
   ngOnDestroy(): void {
     this.currentConfigSub?.unsubscribe()
+    // The body-level panel container is not part of this remote's view, so Angular does not remove it;
+    // detach it here so destroying the remote leaves no orphan element behind.
+    if (this.panelContainer) {
+      removeOverlayContainer(this.panelContainer)
+      this.panelContainer = undefined
+    }
   }
 
   @Input() set ocxRemoteComponentConfig(config: RemoteComponentConfig) {
