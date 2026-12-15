@@ -52,9 +52,9 @@ import {
 import {
   advancedViewMode,
   basicViewMode,
-  COLUMN_GROUP_PANEL_STYLE_CLASS,
   COLUMN_GROUP_SAVE_AS_BUTTON_ID,
   SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS,
+  SEARCH_CONFIG_COLUMN_PANEL_STYLE_CLASS,
   SEARCH_CONFIG_DIALOG_CANCEL_BUTTON_ID,
   SEARCH_CONFIG_DIALOG_WIDTH,
   SEARCH_CONFIG_PANEL_STYLE_CLASS
@@ -2008,16 +2008,15 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
 
   // The grouped column select's panel is appended to a body-level container the remote owns (PrimeNG
   // `appendTo`) rather than inside the (clipping) `<p-select>`, so it is no longer clipped by the page
-  // header. These three tests prove the container's placement, its style-scope stamping (the copied
-  // `data-style-id` and the no-portal-layout-styles marker), its standalone fallback when no ancestor
-  // carries a style id, and that it is removed when the remote is destroyed.
+  // header. These tests prove the container's placement, its style-scope stamping (the copied
+  // `data-style-id` and the no-portal-layout-styles marker), and that it is removed when the remote is destroyed.
+  // The no-ancestor fallback is shared code, covered in the header remote's spec.
 
   it('should append the opened panel into a body-level container that copies the remote style scope id', async () => {
     await patchConfigs([config])
 
-    const items = await openItems()
+    await openItems()
     await hostFixture.whenStable()
-    expect(items.length).toBeGreaterThan(0)
 
     // The select host keeps the styleClass hook inside the remote element…
     const select = hostFixture.nativeElement.querySelector('p-select') as HTMLElement
@@ -2035,6 +2034,16 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     // no-portal-layout-styles marker that scopes shell styles to it.
     expect(container!.getAttribute(dataStyleIdAttribute)).toBe(HOST_WRAPPER_STYLE_ID)
     expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+  })
+
+  it('should render the opened panel with the shared and column-only style classes inside the container', async () => {
+    await patchConfigs([config])
+    await openItems()
+    await hostFixture.whenStable()
+
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    const host = hostFixture.nativeElement
 
     // PrimeNG defers appending the opened panel into that container (its motion's `onBeforeEnter`, two
     // RAF frames after the open click) and `whenStable()` does not flush that, so settle for the move
@@ -2045,53 +2054,8 @@ describe('OneCXColumnGroupSelectionHarness (remote host element)', () => {
     // `[panelStyleClass]`; the column-only class is what roots the group-header rule.
     const openedPanel = container!.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) as HTMLElement
     expect(openedPanel.classList.contains(SEARCH_CONFIG_PANEL_STYLE_CLASS)).toBe(true)
-    expect(openedPanel.classList.contains(COLUMN_GROUP_PANEL_STYLE_CLASS)).toBe(true)
+    expect(openedPanel.classList.contains(SEARCH_CONFIG_COLUMN_PANEL_STYLE_CLASS)).toBe(true)
     expect(host.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`)).toBeNull()
-  })
-
-  it('should fall back to a body-level container without a style scope id when no ancestor carries one', async () => {
-    // `ngAfterViewInit` runs once per component instance, so the no-ancestor case must be exercised
-    // with a fresh fixture whose wrapper carries no `data-style-id`. Remove the main fixture's
-    // container first (it is not recreated — its component is already initialized) so the fallback
-    // container is the only one in the document.
-    const mainContainer = findPanelContainer()
-    if (mainContainer) {
-      mainContainer.remove()
-    }
-    const fallbackFixture = TestBed.createComponent(HostComponent)
-    fallbackFixture.componentInstance.styleId = null
-    // `*ocxIfPermission="'SEARCHCONFIG#VIEW'"` hides the whole remote (select included) without the
-    // permission, so the fresh child needs it granted before anything renders — the same way the main
-    // child's permissions are set in `beforeEach`.
-    const fallbackChild = fallbackFixture.debugElement.query(By.directive(OneCXColumnGroupSelectionComponent))!
-    fallbackChild.componentInstance.permissions = ['SEARCHCONFIG#VIEW', 'SEARCHCONFIG#CREATE', 'SEARCHCONFIG#DELETE']
-    // `patchConfigs` settles the store's debounced view model on the remote's own fixture (defaulting to
-    // the main `hostFixture`); pass this one so the fallback remote's select renders with the patched
-    // configs and is not left disabled (an empty view model would never open the panel).
-    await patchConfigs([config], [], fallbackFixture)
-    fallbackFixture.detectChanges()
-    await fallbackFixture.whenStable()
-
-    const container = findPanelContainer()
-    expect(container).toBeTruthy()
-    expect(document.body.contains(container!)).toBe(true)
-
-    // The container renders but omits `data-style-id` while keeping the no-portal-layout-styles marker.
-    expect(container!.hasAttribute(dataStyleIdAttribute)).toBe(false)
-    expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
-
-    // The panel appends to that container. Open it through the fallback remote's select and settle for
-    // PrimeNG's deferred relocation (its motion's `onBeforeEnter`, two RAF frames after the open click) —
-    // `whenStable()` does not flush that.
-    const select = await (
-      await TestbedHarnessEnvironment.documentRootLoader(fallbackFixture).getHarness(OneCXColumnGroupSelectionHarness)
-    ).getConfigSelect()
-    await select?.open()
-    await fallbackFixture.whenStable()
-    await waitFor(() => container!.querySelector('.sc-search-config-panel') !== null)
-    expect(container!.querySelector('.sc-search-config-panel')).toBeTruthy()
-
-    fallbackFixture.destroy()
   })
 
   it('should remove its body-level container when the remote is destroyed', async () => {

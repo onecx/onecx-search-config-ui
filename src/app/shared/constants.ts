@@ -53,4 +53,4 @@ export const SEARCH_CONFIG_PANEL_STYLE_CLASS = 'sc-search-config-panel'
  * the "Predefined" / "Saved" grouped option-header rule. It is reached through the same remote-owned
  * body-level container as the shared panel (the container copies the remote's `data-style-id`).
  */
-export const COLUMN_GROUP_PANEL_STYLE_CLASS = 'sc-search-config-column-panel'
+export const SEARCH_CONFIG_COLUMN_PANEL_STYLE_CLASS = 'sc-search-config-column-panel'

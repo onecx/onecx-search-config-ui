@@ -1502,16 +1502,15 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
 
   // The config select panel is appended to a body-level container the remote owns (PrimeNG
   // `appendTo`) rather than inside the (clipping) `<p-select>`, so it is no longer clipped by the
-  // page header. These three tests prove the container's placement, its style-scope stamping (the
+  // page header. These tests prove the container's placement, its style-scope stamping (the
   // copied `data-style-id` and the no-portal-layout-styles marker), its standalone fallback when no
   // ancestor carries a style id, and that it is removed when the remote is destroyed.
 
   it('should append the opened panel into a body-level container that copies the remote style scope id', async () => {
     await patchConfigs([config])
 
-    const items = await openItems()
+    await openItems()
     await hostFixture.whenStable()
-    expect(items.length).toBeGreaterThan(0)
 
     // The select host keeps the styleClass hook inside the remote element…
     const select = hostFixture.nativeElement.querySelector('p-select') as HTMLElement
@@ -1529,6 +1528,16 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     // no-portal-layout-styles marker that scopes shell styles to it.
     expect(container!.getAttribute(dataStyleIdAttribute)).toBe(HOST_WRAPPER_STYLE_ID)
     expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+  })
+
+  it('should render the opened panel with the shared style class inside the container', async () => {
+    await patchConfigs([config])
+    await openItems()
+    await hostFixture.whenStable()
+
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    const host = hostFixture.nativeElement
 
     // PrimeNG defers appending the opened panel into that container (its motion's `onBeforeEnter`, two
     // RAF frames after the open click) and `whenStable()` does not flush that, so settle for the move

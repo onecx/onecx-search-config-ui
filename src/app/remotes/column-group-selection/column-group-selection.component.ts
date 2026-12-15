@@ -47,9 +47,9 @@ import {
   SearchConfigStore
 } from 'src/app/shared/search-config.store'
 import {
-  COLUMN_GROUP_PANEL_STYLE_CLASS,
   COLUMN_GROUP_SAVE_AS_BUTTON_ID,
   SEARCH_CONFIG_AUTOCOMPLETE_PANEL_STYLE_CLASS,
+  SEARCH_CONFIG_COLUMN_PANEL_STYLE_CLASS,
   SEARCH_CONFIG_PANEL_STYLE_CLASS
 } from 'src/app/shared/constants'
 import { createOverlayContainer, removeOverlayContainer } from 'src/app/shared/overlay-container'
@@ -156,7 +156,7 @@ export class OneCXColumnGroupSelectionComponent
   // (width, rows, row name, modified marker) plus the column-only class that roots the "Predefined" /
   // "Saved" group-header rule — both reached through the container's copied `data-style-id` (see
   // `src/styles.scss`).
-  panelStyleClass = `${SEARCH_CONFIG_PANEL_STYLE_CLASS} ${COLUMN_GROUP_PANEL_STYLE_CLASS}`
+  panelStyleClass = `${SEARCH_CONFIG_PANEL_STYLE_CLASS} ${SEARCH_CONFIG_COLUMN_PANEL_STYLE_CLASS}`
 
   /**
    * The body-level container the grouped config select panel is appended to (see the template's
