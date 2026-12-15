@@ -162,7 +162,7 @@ export class OneCXColumnGroupSelectionComponent
    * The body-level container the grouped config select panel is appended to (see the template's
    * `[appendTo]`), so the panel is no longer clipped by the (clipping) element that wraps the
    * remote. Created in `ngAfterViewInit` (once the remote's own element is in the DOM and its
-   * ancestor chain is walkable for the scope id) and removed in `ngOnDestroy`.
+   * style scope is available) and removed in `ngOnDestroy`.
    */
   panelContainer: HTMLElement | undefined
 
@@ -210,10 +210,9 @@ export class OneCXColumnGroupSelectionComponent
   ngAfterViewInit(): void {
     // The panel is appended to a body-level container this remote owns (not the clipping element that
     // wraps the remote), so it can no longer be cut off by the page. The container copies the remote's
-    // nearest ancestor `data-style-id` (omitting the attribute when none exists — the shell-unscoped
-    // fallback) and carries the no-portal-layout-styles marker, so the panel is styled through the same
+    // host's `data-style-id`, or its nearest ancestor's when the host has none, and carries the
+    // no-portal-layout-styles marker, so the panel is styled through the same
     // shell scope as the remote's own dialogs (see the shared top-level `.sc-search-config-panel` rule).
-    // The host element is in the DOM here, so its ancestor chain is walkable for the scope id.
     this.panelContainer = createOverlayContainer(this.el.nativeElement)
     // The `[appendTo]` is a signal input on PrimeNG's `Select`, which re-evaluates independently of
     // this OnPush host's own view — mark it dirty so the container is wired up on the next pass.

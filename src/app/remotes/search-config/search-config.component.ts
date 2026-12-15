@@ -106,7 +106,7 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
   /**
    * The body-level container the config select panel is appended to (see the template's `[appendTo]`),
    * so the panel is no longer clipped by the page header. Created in `ngAfterViewInit` (once the
-   * remote's own element is in the DOM and its ancestor chain is walkable for the scope id) and
+   * remote's own element is in the DOM and its style scope is available) and
    * removed in `ngOnDestroy`.
    */
   panelContainer: HTMLElement | undefined
@@ -175,11 +175,10 @@ export class OneCXSearchConfigComponent implements ocxRemoteComponent, ocxRemote
   }
   ngAfterViewInit(): void {
     // The panel is appended to a body-level container this remote owns (not the clipping `<p-select>`),
-    // so the page header can no longer clip it. The container copies the remote's nearest ancestor
-    // `data-style-id` (omitting the attribute when none exists — the shell-unscoped fallback) and
+    // so the page header can no longer clip it. The container copies the remote host's `data-style-id`,
+    // or the nearest ancestor's when the host has none, and
     // carries the no-portal-layout-styles marker, so the panel is styled through the same shell scope
-    // as the remote's own dialogs. The host element is in the DOM here, so its ancestor chain is
-    // walkable for the scope id.
+    // as the remote's own dialogs.
     this.panelContainer = createOverlayContainer(this.el.nativeElement)
     // The `[appendTo]` is a signal input on PrimeNG's `Select`, which re-evaluates independently of
     // this OnPush host's own view — mark it dirty so the container is wired up on the next pass.

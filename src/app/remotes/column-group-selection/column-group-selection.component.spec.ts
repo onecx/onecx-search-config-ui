@@ -1750,10 +1750,7 @@ describe('OneCXColumnGroupSelectionComponent', () => {
   })
 })
 
-// The host fixture is wrapped in an element carrying the remote's style scope id, mirroring the
-// shell (the shell sets `data-style-id` on the element that wraps each remote). The remote copies
-// that id onto the body-level panel container it owns, so the panel is styled through the same
-// `@scope([data-style-id=…])` as the remote's own dialogs.
+// The wrapper exercises the ancestor fallback when the remote host has no style scope id.
 const HOST_WRAPPER_STYLE_ID = 'host-style-scope'
 
 @Component({

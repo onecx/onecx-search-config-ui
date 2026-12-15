@@ -107,8 +107,8 @@ appended to a body-level container the remote owns (PrimeNG `appendTo`) rather t
 itself, so the page header can no longer clip it. That container (`createOverlayContainer` in
 `src/app/shared/overlay-container.ts`) is created in the remote's `ngAfterViewInit` and removed on
 destroy, and is styled through the shell scope the same way the dialogs are: it copies the
-`data-style-id` of the remote's nearest ancestor that carries one (omitting the attribute when none
-does — the standalone fallback) and carries the no-portal-layout-styles marker that marks it a
+`data-style-id` of the remote host, or its nearest ancestor when the host has none (omitting the
+attribute when neither has one), and carries the no-portal-layout-styles marker that marks it a
 shell-style scope root. Because the panel now lives outside the host element, its rules are top-level
 class rules — `.sc-search-config-panel` (both remotes: width, rows, row name, delete, modified marker)
 and `.sc-search-config-column-panel` (column selector only: the "Predefined" / "Saved" group headers) —

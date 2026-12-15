@@ -7,10 +7,9 @@ import { dataNoPortalLayoutStylesKey, dataStyleIdAttribute, dataStyleIdKey } fro
  * no longer clip it.
  *
  * The container is the anchor for shell style scoping of the relocated panel. It copies the
- * `data-style-id` of the remote's nearest ancestor that carries one (the shell stamps this on the
- * element that wraps each remote), so the panel is styled through the same `@scope([data-style-id])`
- * as the remote's own portaled dialogs. When no ancestor carries a style id (e.g. the remote runs
- * outside the shell), the attribute is simply omitted — the standalone fallback. It always carries
+ * `data-style-id` of the remote host, or its nearest ancestor when the host has none, so the panel is
+ * styled through the same `@scope([data-style-id])` as the remote's own portaled dialogs. When neither
+ * the host nor an ancestor carries a style id, the attribute is omitted. It always carries
  * the no-portal-layout-styles marker (the same key the portal dialog service stamps on its body
  * children), which marks it as a shell-style scope root.
  *
@@ -18,13 +17,12 @@ import { dataNoPortalLayoutStylesKey, dataStyleIdAttribute, dataStyleIdKey } fro
  * body-level pattern. Callers hold the returned element and must call {@link removeOverlayContainer}
  * with it when the owning component is destroyed.
  *
- * @param host the remote's host element (its `ngAfterViewInit` state), whose ancestor chain is
- * walked for the nearest `data-style-id`.
+ * @param host the remote's host element, where the shell normally sets `data-style-id`.
  * @returns the container element, appended to `document.body`.
  */
 export function createOverlayContainer(host: HTMLElement): HTMLElement {
   const container = document.createElement('div')
-  const styleId = nearestAncestorStyleId(host)
+  const styleId = nearestStyleId(host)
   if (styleId !== null) {
     container.dataset[dataStyleIdKey] = styleId
   }
@@ -39,12 +37,10 @@ export function removeOverlayContainer(container: HTMLElement): void {
 }
 
 /**
- * The `data-style-id` value of the nearest ancestor of `host` that carries one, or `null` when no
- * ancestor does. `host` itself is not considered (the remote element carries no scope id — the shell
- * stamps it on the element that wraps the remote).
+ * The host's `data-style-id`, or the nearest ancestor's when the host has none.
  */
-function nearestAncestorStyleId(host: HTMLElement): string | null {
-  let ancestor = host.parentElement
+function nearestStyleId(host: HTMLElement): string | null {
+  let ancestor: HTMLElement | null = host
   while (ancestor) {
     const styleId = ancestor.getAttribute(dataStyleIdAttribute)
     if (styleId !== null) {

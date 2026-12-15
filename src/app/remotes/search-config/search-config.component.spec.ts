@@ -1244,10 +1244,7 @@ describe('OneCXSearchConfigComponent', () => {
   })
 })
 
-// The host fixture is wrapped in an element carrying the remote's style scope id, mirroring the
-// shell (the shell sets `data-style-id` on the element that wraps each remote). The remote copies
-// that id onto the body-level panel container it owns, so the panel is styled through the same
-// `@scope([data-style-id=…])` as the remote's own dialogs.
+// The wrapper exercises the ancestor fallback when the remote host has no style scope id.
 const HOST_WRAPPER_STYLE_ID = 'host-style-scope'
 
 @Component({
@@ -1542,6 +1539,26 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     const openedPanel = container!.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) as HTMLElement
     expect(openedPanel.classList.contains(SEARCH_CONFIG_PANEL_STYLE_CLASS)).toBe(true)
     expect(host.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`)).toBeNull()
+  })
+
+  it('should prefer the remote host style scope over the enclosing application scope', async () => {
+    findPanelContainer()?.remove()
+    const shellFixture = TestBed.createComponent(HostComponent)
+    const remote = shellFixture.debugElement.query(By.directive(OneCXSearchConfigComponent))!
+    remote.nativeElement.setAttribute(dataStyleIdAttribute, 'remote-style-scope')
+    remote.componentInstance.permissions = ['SEARCHCONFIG#VIEW', 'SEARCHCONFIG#CREATE', 'SEARCHCONFIG#DELETE']
+    await patchConfigs([config], shellFixture)
+
+    expect(remote.nativeElement.parentElement.getAttribute(dataStyleIdAttribute)).toBe(HOST_WRAPPER_STYLE_ID)
+    const container = findPanelContainer()
+    expect(container?.getAttribute(dataStyleIdAttribute)).toBe('remote-style-scope')
+    const select = await (
+      await TestbedHarnessEnvironment.documentRootLoader(shellFixture).getHarness(OneCXSearchConfigHarness)
+    ).getConfigSelect()
+    await select?.open()
+    await waitFor(() => container?.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`) != null)
+    expect(container?.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`)).toBeTruthy()
+    shellFixture.destroy()
   })
 
   it('should fall back to a body-level container without a style scope id when no ancestor carries one', async () => {
