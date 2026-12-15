@@ -7,24 +7,25 @@ import { dataNoPortalLayoutStylesKey, dataStyleIdAttribute, dataStyleIdKey } fro
  * no longer clip it.
  *
  * The container is the anchor for shell style scoping of the relocated panel. It copies the
- * `data-style-id` of the remote's nearest ancestor that carries one (the shell stamps this on the
- * element that wraps each remote), so the panel is styled through the same `@scope([data-style-id])`
- * as the remote's own portaled dialogs. When no ancestor carries a style id (e.g. the remote runs
- * outside the shell), the attribute is simply omitted — the standalone fallback. It always carries
- * the no-portal-layout-styles marker (the same key the portal dialog service stamps on its body
+ * `data-style-id` from the remote's host element itself (where the shell stamps it on the remote
+ * web component) or, as a fallback, from the nearest ancestor that carries one, so the panel is
+ * styled through the same `@scope([data-style-id])` as the remote's own portaled dialogs. When
+ * neither the host nor any ancestor carries a style id (e.g. the remote runs outside the shell),
+ * the attribute is simply omitted — the standalone fallback. It always carries the
+ * no-portal-layout-styles marker (the same key the portal dialog service stamps on its body
  * children), which marks it as a shell-style scope root.
  *
  * The container is shared so more than one remote (e.g. the column-group remote) can adopt the same
  * body-level pattern. Callers hold the returned element and must call {@link removeOverlayContainer}
  * with it when the owning component is destroyed.
  *
- * @param host the remote's host element (its `ngAfterViewInit` state), whose ancestor chain is
- * walked for the nearest `data-style-id`.
+ * @param host the remote's host element (its `ngAfterViewInit` state), checked first for
+ * `data-style-id` before walking its ancestor chain.
  * @returns the container element, appended to `document.body`.
  */
 export function createOverlayContainer(host: HTMLElement): HTMLElement {
   const container = document.createElement('div')
-  const styleId = nearestAncestorStyleId(host)
+  const styleId = resolveStyleId(host)
   if (styleId !== null) {
     container.dataset[dataStyleIdKey] = styleId
   }
@@ -39,18 +40,11 @@ export function removeOverlayContainer(container: HTMLElement): void {
 }
 
 /**
- * The `data-style-id` value of the nearest ancestor of `host` that carries one, or `null` when no
- * ancestor does. `host` itself is not considered (the remote element carries no scope id — the shell
- * stamps it on the element that wraps the remote).
+ * The `data-style-id` value on `host` itself or its nearest ancestor that carries one, or `null`
+ * when none does. Checking `host` first is required in OneCX Shell because the shell stamps
+ * `data-style-id` directly on the remote web component element while outer host-page elements carry
+ * their own `data-style-id`.
  */
-function nearestAncestorStyleId(host: HTMLElement): string | null {
-  let ancestor = host.parentElement
-  while (ancestor) {
-    const styleId = ancestor.getAttribute(dataStyleIdAttribute)
-    if (styleId !== null) {
-      return styleId
-    }
-    ancestor = ancestor.parentElement
-  }
-  return null
+function resolveStyleId(host: HTMLElement): string | null {
+  return host.closest(`[${dataStyleIdAttribute}]`)?.getAttribute(dataStyleIdAttribute) ?? null
 }

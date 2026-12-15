@@ -6,7 +6,7 @@ import {
   Component,
   EnvironmentProviders,
   Injector,
-  Input,
+  input,
   NgZone,
   Provider,
   runInInjectionContext,
@@ -1253,13 +1253,18 @@ const HOST_WRAPPER_STYLE_ID = 'host-style-scope'
 @Component({
   standalone: true,
   imports: [OneCXSearchConfigComponent],
-  template: `<div [attr.${dataStyleIdAttribute}]="styleId"><app-ocx-search-config></app-ocx-search-config></div>`
+  template: `<div [attr.${dataStyleIdAttribute}]="styleId()">
+    <app-ocx-search-config [attr.${dataStyleIdAttribute}]="remoteStyleId()"></app-ocx-search-config>
+  </div>`
 })
 class HostComponent {
   // `string | null`: a `null` id removes the `data-style-id` attribute (the shell-unscoped fallback)
   // the container tests exercise.
-  @Input({ required: false })
-  styleId: string | null = HOST_WRAPPER_STYLE_ID
+  readonly styleId = input<string | null>(HOST_WRAPPER_STYLE_ID)
+
+  // Optional `data-style-id` stamped directly on the remote element itself, mirroring OneCX Shell
+  // where the remote carries its own scope id inside an outer host MFE wrapper.
+  readonly remoteStyleId = input<string | null>(null)
 }
 
 describe('OneCXSearchConfigHarness (remote host element)', () => {
@@ -1544,28 +1549,39 @@ describe('OneCXSearchConfigHarness (remote host element)', () => {
     expect(host.querySelector(`.${SEARCH_CONFIG_PANEL_STYLE_CLASS}`)).toBeNull()
   })
 
+  const createIsolatedHostFixture = async (
+    styleId: string | null,
+    remoteStyleId: string | null = null
+  ): Promise<ComponentFixture<HostComponent>> => {
+    // `ngAfterViewInit` runs once per component instance, so alternative `data-style-id` layouts
+    // need a fresh fixture. Remove the main fixture's container first so the new fixture's container
+    // is the only one in the document.
+    findPanelContainer()?.remove()
+    const isolatedFixture = TestBed.createComponent(HostComponent)
+    isolatedFixture.componentRef.setInput('styleId', styleId)
+    isolatedFixture.componentRef.setInput('remoteStyleId', remoteStyleId)
+    const isolatedChild = isolatedFixture.debugElement.query(By.directive(OneCXSearchConfigComponent))!
+    isolatedChild.componentInstance.permissions = ['SEARCHCONFIG#VIEW', 'SEARCHCONFIG#CREATE', 'SEARCHCONFIG#DELETE']
+    await patchConfigs([config], isolatedFixture)
+    isolatedFixture.detectChanges()
+    await isolatedFixture.whenStable()
+    return isolatedFixture
+  }
+
+  it('should prefer the remote host element data-style-id over an outer host wrapper when both carry one', async () => {
+    const remoteStyleId = 'onecx-search-config|onecx-search-config-ui'
+    const nestedFixture = await createIsolatedHostFixture('onecx-tenant|onecx-tenant-ui', remoteStyleId)
+
+    const container = findPanelContainer()
+    expect(container).toBeTruthy()
+    expect(container!.getAttribute(dataStyleIdAttribute)).toBe(remoteStyleId)
+    expect(container!.hasAttribute(dataNoPortalLayoutStylesAttribute)).toBe(true)
+
+    nestedFixture.destroy()
+  })
+
   it('should fall back to a body-level container without a style scope id when no ancestor carries one', async () => {
-    // `ngAfterViewInit` runs once per component instance, so the no-ancestor case must be exercised
-    // with a fresh fixture whose wrapper carries no `data-style-id`. Remove the main fixture's
-    // container first (it is not recreated — its component is already initialized) so the fallback
-    // container is the only one in the document.
-    const mainContainer = findPanelContainer()
-    if (mainContainer) {
-      mainContainer.remove()
-    }
-    const fallbackFixture = TestBed.createComponent(HostComponent)
-    fallbackFixture.componentInstance.styleId = null
-    // `*ocxIfPermission="'SEARCHCONFIG#VIEW'"` hides the whole remote (select included) without the
-    // permission, so the fresh child needs it granted before anything renders — the same way the main
-    // child's permissions are set in `beforeEach`.
-    const fallbackChild = fallbackFixture.debugElement.query(By.directive(OneCXSearchConfigComponent))!
-    fallbackChild.componentInstance.permissions = ['SEARCHCONFIG#VIEW', 'SEARCHCONFIG#CREATE', 'SEARCHCONFIG#DELETE']
-    // `patchConfigs` settles the store's debounced view model on the remote's own fixture (defaulting to
-    // the main `hostFixture`); pass this one so the fallback remote's select renders with the patched
-    // configs and is not left disabled (an empty view model would never open the panel).
-    await patchConfigs([config], fallbackFixture)
-    fallbackFixture.detectChanges()
-    await fallbackFixture.whenStable()
+    const fallbackFixture = await createIsolatedHostFixture(null)
 
     const container = findPanelContainer()
     expect(container).toBeTruthy()
