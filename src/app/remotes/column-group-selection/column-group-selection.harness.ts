@@ -10,17 +10,24 @@ import { COLUMN_GROUP_SAVE_AS_BUTTON_ID } from 'src/app/shared/constants'
  * the search header remote (grouped: a "Predefined" group of host column groups and a "Saved" group
  * of saved configs that store columns), so the option rows and the joined Save As reuse the
  * `sc-search-config-*` style hooks; the Delete button reuses the shared delete id, while the joined
- * Save As uses the column remote's own `COLUMN_GROUP_SAVE_AS_BUTTON_ID`. The `p-select` panel renders
- * inside `<p-select>` (PrimeNG's default `self` appendTo), so it stays scoped to this remote.
+ * Save As uses the column remote's own `COLUMN_GROUP_SAVE_AS_BUTTON_ID`. The `p-select` panel is
+ * appended to a body-level container the remote owns (PrimeNG `appendTo`), so it renders outside the
+ * remote element; the row and trash-button lookups resolve from the document root (the panel is always
+ * under `body`, whether inside the host or the container) and are scoped to
+ * `.sc-search-config-panel`, which excludes the collapsed label — the `#selectedItem` template — that
+ * reuses the same row classes inside the remote element.
  */
 export class OneCXColumnGroupSelectionHarness extends ContentContainerComponentHarness {
   static readonly hostSelector = 'app-ocx-column-group-selection'
 
   private readonly _select = this.locatorForOptional(PSelectHarness)
   private readonly _saveAsButton = this.locatorForOptional(PButtonHarness.with({ id: COLUMN_GROUP_SAVE_AS_BUTTON_ID }))
-  // The trash button is the only `.sc-search-config-delete` button in the panel. `locatorForAll` on this
-  // `ContentContainerComponentHarness` resolves it from the harness host element, not the document root.
-  private readonly _deleteButtons = this.locatorForAll(PButtonHarness.with({ selector: '.sc-search-config-delete' }))
+  // The trash button is the only `.sc-search-config-delete` button in the panel. The panel is appended to a
+  // body-level container (PrimeNG `appendTo`), so it is resolved from the document root (the panel is always
+  // under `body`), not the harness host element.
+  private readonly _deleteButtons = this.documentRootLocatorFactory().locatorForAll(
+    PButtonHarness.with({ selector: '.sc-search-config-delete' })
+  )
 
   async getConfigSelect() {
     return await this._select()
@@ -31,9 +38,10 @@ export class OneCXColumnGroupSelectionHarness extends ContentContainerComponentH
   }
 
   /**
-   * Option rows of the opened config select. The panel renders inside `<p-select>` (PrimeNG's default
-   * `self` appendTo), but `PSelectHarness#getSelectItems` still resolves items from the document root
-   * (see `PSelectHarness#getSelectItems`); the group headers and the option leaves are both returned.
+   * Option rows of the opened config select. The panel is appended to a body-level container the
+   * remote owns (PrimeNG `appendTo`), so it no longer renders inside the (clipping) `<p-select>`;
+   * `PSelectHarness#getSelectItems` resolves items from the document root (see
+   * `PSelectHarness#getSelectItems`); the group headers and the option leaves are both returned.
    */
   async getSelectItems(): Promise<ListItemHarness[]> {
     const select = await this.getConfigSelect()
@@ -62,13 +70,17 @@ export class OneCXColumnGroupSelectionHarness extends ContentContainerComponentH
    * is opened first so the rows are in the DOM, then the row whose name span text matches exactly is
    * returned. Each row carries exactly one name span (`.sc-search-config-row-name`) in the same
    * document order as the rows, so the two lists are compared by index — robust to the other text a
-   * deletable row renders (the keyboard shortcut hint and the trash button).
+   * deletable row renders (the keyboard shortcut hint and the trash button). The rows are resolved
+   * from the document root, scoped to `.sc-search-config-panel`: the panel is always under `body`
+   * (host or container), and the prefix excludes the collapsed label — the `#selectedItem` template
+   * reuses the row classes inside the remote element.
    * @throws when no rendered row carries the given label.
    */
   async getRowByName(name: string): Promise<TestElement> {
     await this.openPanel()
-    const rows = await this.locatorForAll('.sc-search-config-row')()
-    const nameSpans = await this.locatorForAll('.sc-search-config-row-name')()
+    const rootLocator = this.documentRootLocatorFactory()
+    const rows = await rootLocator.locatorForAll('.sc-search-config-panel .sc-search-config-row')()
+    const nameSpans = await rootLocator.locatorForAll('.sc-search-config-panel .sc-search-config-row-name')()
     for (let i = 0; i < rows.length; i++) {
       if ((await nameSpans[i].text()).trim() === name) {
         return rows[i]
